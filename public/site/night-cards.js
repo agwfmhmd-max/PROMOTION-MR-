@@ -194,7 +194,7 @@
     } catch (e) {}
   }
   var pend = false;
-  new MutationObserver(function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; decorate(); addButton(); labelButton(); decorateAdmin(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; decorate(); addButton(); labelButton(); decorateAdmin(); applyReviewGate(); }); }).observe(document.documentElement, { childList: true, subtree: true });
 
   function addButton() {
     if (!nightOn()) { var old = document.getElementById('pmNightPageBtn'); if (old) old.remove(); return; }
@@ -204,6 +204,28 @@
   function labelButton() { var b = document.getElementById('pmNightPageBtn'); if (!b) return; if (!nightOn()) { b.remove(); return; } var t = '🌙 ' + T('بطاقات الحفل الليلي', 'Cartes de la soirée'); if (b.textContent !== t) b.textContent = t; }
   new MutationObserver(labelButton).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
   setInterval(function () { if (!document.hidden) addButton(); }, 3000);
+
+  /* المالية: قبول الاشتراك ورفضه لمسؤول المالية والمشرف الرئيسي فقط (يُفرض في قاعدة البيانات؛ وهنا تُخفى الأزرار عن غيرهم) */
+  var canReview;
+  async function fetchCanReview() {
+    try {
+      var d = dbc(); if (!d) return;
+      var s = await d.auth.getSession(); if (!(s.data && s.data.session)) { canReview = undefined; return; }
+      var r = await d.rpc('can_review_subscriptions', { _promotion_id: promoId() });
+      if (!r.error) { canReview = r.data === true; applyReviewGate(); }
+    } catch (e) {}
+  }
+  function applyReviewGate() {
+    if (canReview !== false) return;
+    document.querySelectorAll('[data-approve],[data-reject]').forEach(function (b) {
+      if (b.style.display === 'none') return;
+      b.style.display = 'none';
+      var host = b.parentNode; if (host && !host.querySelector('.pm-review-note')) { var n = document.createElement('small'); n.className = 'pm-review-note graduate-muted'; n.textContent = T('قبول الاشتراك ورفضه لمسؤول المالية والمشرف الرئيسي فقط.', 'Seul le responsable financier ou l’administrateur principal peut approuver ou refuser.'); host.appendChild(n); }
+    });
+  }
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('#graduateAdminButton')) fetchCanReview(); }, true);
+  var rv = 0, rviv = setInterval(function () { rv++; if (dbc() && promoId()) { fetchCanReview(); clearInterval(rviv); } else if (rv > 60) clearInterval(rviv); }, 1000);
+  setInterval(function () { if (!document.hidden) fetchCanReview(); }, 60000);
   window.PromoMRNightCards = { open: openPage };
   try { if (new URL(location.href).searchParams.get('night-cards')) { var n = 0, iv = setInterval(function () { if ((br() && br().openModal) || ++n > 60) { clearInterval(iv); if (br() && br().openModal && nightOn()) openPage(); } }, 500); } } catch (e) {}
 
@@ -259,7 +281,7 @@
       say(typeof t === 'function' ? t('msg_notif_enabled') : T('تم تفعيل الإشعارات', 'Notifications activées'), 'ok');
     } catch (e) {
       fallback();
-      helpModal(T('تعذر تسجيل إشعارات الهاتف على هذا الجهاز/المتصفح (' + ((e && e.name) || 'خطأ') + '). التنبيهات داخل الموقع مفعّلة. جرّب Chrome المحدَّث مع تفعيل خدمات Google.', 'Impossible d’activer les notifications du téléphone. Les alertes dans le site restent actives.'));
+      helpModal(T('تعذر تسجيل إشعارات الهاتف على هذا الجهاز/المتصفح (' + ((e && (e.message || e.name)) ? String(e.message || e.name).slice(0, 120) : 'خطأ') + '). التنبيهات داخل الموقع مفعّلة. جرّب Chrome المحدَّث مع تفعيل خدمات Google.', 'Impossible d’activer les notifications du téléphone. Les alertes dans le site restent actives.'));
     } finally { notifState.busy = false; }
   }
   document.addEventListener('click', function (e) {

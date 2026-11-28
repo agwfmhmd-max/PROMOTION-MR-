@@ -6388,8 +6388,14 @@ function promoCreateModal(data) {
   const catalogPickerHTML = (institutionReady && catalog.length) ? `<div class="st-card" id="pcCatalogBox" style="margin:10px 0">
       <div class="field"><label>${LL("اختر المؤسسة من القائمة الرسمية (موريتانيا)", "Choisissez l’établissement dans la liste officielle (Mauritanie)")}</label>
         <select id="pcCatInst"><option value="">${LL("— اختر المؤسسة أو الجامعة —", "— Choisir l’établissement ou l’université —")}</option>${catGroup("mr", LL("مؤسسات وجامعات موريتانيا", "Établissements et universités de Mauritanie"))}${catGroup("intl", LL("منظمات دولية", "Organisations internationales"))}${catGroup("abroad", LL("جامعات خارج موريتانيا", "Universités hors de Mauritanie"))}</select></div>
-      <label class="row" style="gap:10px;align-items:center;cursor:pointer;font-weight:700"><input type="checkbox" id="pcCatSeparate" disabled style="width:18px;height:18px;accent-color:var(--violet-600)" /><span>${LL("تتخرج تخصصات هذه المؤسسة بشكل منفصل (دفعة خاصة بتخصص)", "Les spécialités de cet établissement sont diplômées séparément (promotion par spécialité)")}</span></label>
+      <div class="field"><label>${LL("كيف تتخرج تخصصات هذه المؤسسة؟", "Comment les spécialités de cet établissement sont-elles diplômées ?")}</label>
+        <select id="pcCatMode" disabled>
+          <option value="all">${LL("كل التخصصات معاً (دفعة واحدة للمؤسسة)", "Toutes les spécialités ensemble (une promotion pour l’établissement)")}</option>
+          <option value="single">${LL("تخصص واحد منفصل", "Une seule spécialité (séparée)")}</option>
+          <option value="group">${LL("مجموعة تخصصات تتخرج معاً (أختارها)", "Un groupe de spécialités diplômées ensemble (à choisir)")}</option>
+        </select></div>
       <div class="field" id="pcCatFormWrap" hidden><label>${LL("التخصص (التكوين)", "Spécialité (formation)")}</label><select id="pcCatForm"></select></div>
+      <div class="field" id="pcCatGroupWrap" hidden><label>${LL("اختر التخصصات التي تتخرج معاً (تخصصان على الأقل)", "Choisissez les spécialités diplômées ensemble (au moins deux)")}</label><div id="pcCatGroupList" style="max-height:230px;overflow:auto;display:grid;gap:6px;padding:6px;border:1px solid var(--stroke,#ddd);border-radius:12px"></div></div>
       <small class="muted" id="pcCatInfo">${LL("بعد الاختيار تُملأ الأسماء بالعربية والفرنسية والرمز تلقائياً ويمكنك تعديلها، واختيار رقم الدفعة، واستبدال الشعار.", "Après le choix, les noms arabe/français et le code sont remplis automatiquement ; vous pouvez les modifier, choisir le numéro de promotion et remplacer le logo.")}</small>
     </div>` : "";
   const m = openModal(`<div class="modal"><div class="modal-head"><h3>${t("promos_modal_title")}</h3></div>
@@ -6468,40 +6474,53 @@ function promoCreateModal(data) {
   const refreshAutoName = () => { if (platformNameInput) platformNameInput.placeholder = autoPlatformName(); };
   m.addEventListener("input", refreshAutoName); m.addEventListener("change", refreshAutoName); refreshAutoName();
   let catPick = null;
-  const catInstSel = m.querySelector("#pcCatInst"), catSepBox = m.querySelector("#pcCatSeparate"), catFormWrap = m.querySelector("#pcCatFormWrap"), catFormSel = m.querySelector("#pcCatForm"), catInfo = m.querySelector("#pcCatInfo");
+  const catInstSel = m.querySelector("#pcCatInst"), catModeSel = m.querySelector("#pcCatMode"), catFormWrap = m.querySelector("#pcCatFormWrap"), catFormSel = m.querySelector("#pcCatForm"), catGroupWrap = m.querySelector("#pcCatGroupWrap"), catGroupList = m.querySelector("#pcCatGroupList"), catInfo = m.querySelector("#pcCatInfo");
+  const fitJoin = (parts, sep, max) => { let out = ""; for (const part of parts) { const next = out ? out + sep + part : part; if (next.length > max) break; out = next; } return out; };
   const applyCatalogPick = () => {
     if (!catInstSel) return;
     const inst = catalog.find(x => x.code === catInstSel.value);
-    if (!inst) { catPick = null; if (catSepBox) { catSepBox.checked = false; catSepBox.disabled = true; } if (catFormWrap) catFormWrap.hidden = true; return; }
+    if (!inst) { catPick = null; catModeSel.value = "all"; catModeSel.disabled = true; catFormWrap.hidden = true; catGroupWrap.hidden = true; return; }
     const forms = catFormations.filter(x => x.institution_code === inst.code);
-    catSepBox.disabled = !forms.length; if (!forms.length) catSepBox.checked = false;
-    const separate = catSepBox.checked && forms.length > 0;
-    catFormWrap.hidden = !separate;
-    if (separate && catFormSel.dataset.inst !== inst.code) {
+    catModeSel.disabled = !forms.length; if (!forms.length) catModeSel.value = "all";
+    const mode = catModeSel.value;
+    const single = mode === "single" && forms.length > 0, group = mode === "group" && forms.length > 1;
+    catFormWrap.hidden = !single; catGroupWrap.hidden = !group;
+    if (catFormSel.dataset.inst !== inst.code) {
       catFormSel.innerHTML = forms.map(x => `<option value="${esc(x.code)}">${esc(catName(x))}${x.duration_years ? ` (${x.duration_years} ${LL("سنوات", "ans")})` : ""}</option>`).join("");
       catFormSel.dataset.inst = inst.code;
     }
-    const form = separate ? forms.find(x => x.code === catFormSel.value) : null;
-    catPick = { inst, form };
-    const slug = String((form || inst).code).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    if (catGroupList.dataset.inst !== inst.code) {
+      catGroupList.innerHTML = forms.map(x => `<label class="row" style="gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-grp="${esc(x.code)}" style="width:18px;height:18px" /><span>${esc(catName(x))}${x.duration_years ? ` (${x.duration_years} ${LL("سنوات", "ans")})` : ""}</span></label>`).join("");
+      catGroupList.dataset.inst = inst.code;
+      catGroupList.onchange = applyCatalogPick;
+    }
+    const form = single ? forms.find(x => x.code === catFormSel.value) : null;
+    const picked = group ? forms.filter(x => { const box = catGroupList.querySelector(`[data-grp="${CSS.escape(x.code)}"]`); return box && box.checked; }) : [];
+    catPick = { inst, form, group: group ? picked : null };
+    const groupShort = () => {
+      const base = inst.code, tails = picked.map(x => x.code.startsWith(base + "-") ? x.code.slice(base.length + 1) : x.code);
+      return (base + "-" + fitJoin(tails, "-", 31 - base.length)).replace(/-$/, "").slice(0, 32);
+    };
+    const shortCode = form ? form.code : (group && picked.length ? groupShort() : inst.short_name);
+    const slug = String(group && !picked.length ? inst.code : shortCode).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
     const existing = institutions.find(i => i.slug === slug);
     const setVal = (sel, val) => { const el = m.querySelector(sel); if (el) el.value = val; };
     if (institutionSelect) {
       if (existing) institutionSelect.value = existing.id;
       else {
         institutionSelect.value = "__new__";
-        setVal("#pcNameAr", (form ? `${inst.name_ar}-تخصص ${form.name_ar}` : inst.name_ar).slice(0, 120));
-        setVal("#pcNameFr", (form ? `${inst.name_fr} - Spécialité ${form.name_fr}` : inst.name_fr).slice(0, 120));
-        setVal("#pcShort", (form ? form.code : inst.short_name).slice(0, 32));
-        setVal("#pcSlug", slug);
-        setVal("#pcNumber", 1);
+        const arNames = group && picked.length ? picked.map(x => x.name_ar).join(" + ") : "", frNames = group && picked.length ? picked.map(x => x.name_fr).join(" + ") : "";
+        setVal("#pcNameAr", (form ? `${inst.name_ar}-تخصص ${form.name_ar}` : (arNames ? `${inst.name_ar}-تخصصات ${arNames}` : inst.name_ar)).slice(0, 120));
+        setVal("#pcNameFr", (form ? `${inst.name_fr} - Spécialité ${form.name_fr}` : (frNames ? `${inst.name_fr} - Spécialités ${frNames}` : inst.name_fr)).slice(0, 120));
+        setVal("#pcShort", shortCode.slice(0, 32)); setVal("#pcSlug", slug); setVal("#pcNumber", 1);
       }
       institutionSelect.onchange();
     }
-    if (catInfo) catInfo.innerHTML = `${esc(catName(inst))}${form ? ` ← ${esc(catName(form))}` : ""}${inst.website ? ` · <a href="${esc(inst.website)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(inst.website)}</a>` : ""}<br>${existing ? LL("هذه المؤسسة موجودة في المنصة: سيُضاف رقم الدفعة التالي إليها.", "Cet établissement existe déjà sur la plateforme : le numéro suivant est proposé.") : LL("ستُنشأ هذه المؤسسة عند الحفظ. يمكنك رفع شعارها الرسمي في الحقل أدناه، وإلا يُستخدم شعار تلقائي يمكن استبداله لاحقاً.", "Cet établissement sera créé à l’enregistrement. Vous pouvez téléverser son logo officiel ci-dessous, sinon un logo automatique est utilisé et peut être remplacé plus tard.")}`;
+    const note = group && picked.length < 2 ? `<b style="color:#b45309">${LL("اختر تخصصين على الأقل لتكوين الدفعة.", "Choisissez au moins deux spécialités pour former la promotion.")}</b><br>` : "";
+    if (catInfo) catInfo.innerHTML = `${note}${esc(catName(inst))}${form ? ` ← ${esc(catName(form))}` : ""}${group && picked.length ? ` ← ${picked.map(x => esc(catName(x))).join(" + ")}` : ""}${inst.website ? ` · <a href="${esc(inst.website)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(inst.website)}</a>` : ""}<br>${existing ? LL("هذه المؤسسة/المجموعة موجودة في المنصة: سيُقترح رقم الدفعة التالي.", "Cet établissement/groupe existe déjà : le numéro suivant est proposé.") : LL("ستُنشأ عند الحفظ. يمكنك رفع شعارها الرسمي في الحقل أدناه، وإلا يُستخدم شعار تلقائي يمكن استبداله لاحقاً.", "Sera créé à l’enregistrement. Vous pouvez téléverser le logo officiel ci-dessous, sinon un logo automatique est utilisé et peut être remplacé plus tard.")}`;
     prev();
   };
-  if (catInstSel) { catInstSel.onchange = applyCatalogPick; catSepBox.onchange = applyCatalogPick; catFormSel.onchange = applyCatalogPick; }
+  if (catInstSel) { catInstSel.onchange = applyCatalogPick; catModeSel.onchange = applyCatalogPick; catFormSel.onchange = applyCatalogPick; }
   if (institutionSelect) institutionSelect.onchange = () => {
     const fresh = institutionSelect.value === "__new__", box = m.querySelector("#pcNewInstitution");
     box.style.display = fresh ? "" : "none";
@@ -6555,6 +6574,7 @@ function promoCreateModal(data) {
     try {
       let data, error;
       if (institutionReady) {
+      if (catModeSel && catModeSel.value === "group" && (!catPick || !catPick.group || catPick.group.length < 2)) throw new Error(LL("اختر تخصصين على الأقل لتكوين الدفعة.", "Choisissez au moins deux spécialités pour former la promotion."));
         ({ data, error } = await db.rpc("platform_create_institution_promotion_with_options", {
           _institution_id: chosen?.id || null,
           _institution_slug: isNewInstitution ? instSlug : null,
@@ -6573,6 +6593,10 @@ function promoCreateModal(data) {
         throw new Error(/PROMO_EXISTS/.test(em) ? t("promos_err_exists") : /INSTITUTION_NAME_REQUIRED/.test(em) ? t("promos_err_institution_name") : /INVALID_INSTITUTION_SLUG/.test(em) ? t("promos_err_institution_slug") : /INVALID_REGISTRATION_MASK/.test(em) ? t("promos_reg_mask_invalid") : isMissingRelation(error) ? t("promos_err_missing") : em);
       }
       const promo = Array.isArray(data) ? data[0] : data;
+      if (promo?.id && catPick && catPick.group && catPick.group.length) {
+        const gs = await db.rpc("platform_add_promotion_specialties", { _promotion_id: promo.id, _items: catPick.group.map(x => ({ name: x.name_ar, name_fr: x.name_fr, code: x.code })) });
+        if (gs.error) toast(LL("أُنشئت الدفعة لكن تعذرت إضافة التخصصات: ", "Promotion créée mais les spécialités n’ont pas pu être ajoutées : ") + (gs.error.message || ""), "err");
+      }
       if (promo?.id && catPick && catPick.form) {
         const ss = await db.rpc("platform_set_single_specialty", { _promotion_id: promo.id, _enabled: true, _name_ar: String(catPick.form.name_ar).slice(0, 120), _name_fr: String(catPick.form.name_fr).slice(0, 120) });
         if (ss.error) toast(LL("أُنشئت الدفعة لكن تعذر ضبط التخصص الواحد: ", "Promotion créée mais la spécialité unique n’a pas pu être définie : ") + (ss.error.message || ""), "err");

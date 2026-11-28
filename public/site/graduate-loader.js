@@ -38,6 +38,9 @@
     ["if(password!==confirm)return notify(bridge,'تأكيد كلمة المرور غير مطابق.','err');", ""],
     ["أدخل كلمة المرور الجديدة ثم أكدها؛", "أدخل كلمة المرور الجديدة؛"],
     ["وبعد فتحه ستضع كلمة مرور جديدة وتؤكدها.", "وبعد فتحه ستضع كلمة مرور جديدة."],
+    /* المالية: إشعار Push لمسؤول المالية عند إرسال الخريج طلب اشتراك جديد */
+    ["  async function sendGraduateStatusPush(bridge, requestId) {", "  window.PromoMRNotifyFinance = async (bridge) => { try { const current = await session(bridge); if (!current?.access_token) return; await fetch('/api/public/push/graduate-status', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${current.access_token}` }, body: JSON.stringify({ event: 'submitted', promotion_id: bridge.tenant.id }) }); } catch (_) {} };\n  async function sendGraduateStatusPush(bridge, requestId) {"],
+    ["      root.remove(); notify(bridge, 'تم إرسال طلب الاشتراك إلى مسؤول المالية.', 'success');", "      try { window.PromoMRNotifyFinance && window.PromoMRNotifyFinance(bridge); } catch (_) {}\n      root.remove(); notify(bridge, 'تم إرسال طلب الاشتراك إلى مسؤول المالية.', 'success');"],
     ["'إدارة الحفل الليلي والدفعة'", "(__pmNightOff() ? 'إدارة الدفعة' : 'إدارة الحفل الليلي والدفعة')"],
     ["'Gérer la soirée et la promotion'", "(__pmNightOff() ? 'Gérer la promotion' : 'Gérer la soirée et la promotion')"]
   ];
