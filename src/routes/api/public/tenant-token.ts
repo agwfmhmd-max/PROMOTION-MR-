@@ -34,6 +34,22 @@ async function rows(path: string, key: string): Promise<Row[]> {
   return (await response.json()) as Row[];
 }
 
+/* ذاكرة قصيرة (15 ثانية) داخل نسخة الخادم الدافئة لبيانات الدفعة والجامعة العامة فقط (بلا أي بيانات مستخدم).
+   تقلّل الرحلات المتكررة إلى Supabase دون أن تؤثر على صحة النتائج: النتائج الفارغة لا تُخزَّن أبداً. */
+const LOOKUP_TTL_MS = 15_000;
+const lookupCache = new Map<string, { at: number; rows: Row[] }>();
+async function cachedRows(path: string, key: string): Promise<Row[]> {
+  const now = Date.now();
+  const hit = lookupCache.get(path);
+  if (hit && now - hit.at < LOOKUP_TTL_MS) return hit.rows;
+  const fresh = await rows(path, key);
+  if (fresh.length > 0) {
+    if (lookupCache.size > 200) lookupCache.clear();
+    lookupCache.set(path, { at: now, rows: fresh });
+  }
+  return fresh;
+}
+
 function localHost(host: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost");
 }
@@ -70,13 +86,13 @@ async function promotionBySelector(selector: { slug?: string; id?: string } | nu
   const filter = selector.id
     ? `id=eq.${encodeURIComponent(selector.id)}`
     : `slug=eq.${encodeURIComponent(selector.slug!)}`;
-  let found = await rows(`promotions?select=*&${filter}&limit=1`, key);
+  let found = await cachedRows(`promotions?select=*&${filter}&limit=1`, key);
   if (!found[0] && selector.slug?.startsWith("iscae-promo-")) {
     const n = Number(selector.slug.slice("iscae-promo-".length));
     if (Number.isInteger(n) && n >= 1 && n <= 999) {
       /* بعض الدفعات القديمة لا تملك slug أو is_default=true. الرقم هو
          المعرّف العام الاحتياطي، ولا يجوز أن يمنع فتح الدفعة من الرابط المركزي. */
-      found = await rows(`promotions?select=*&number=eq.${n}&limit=1`, key);
+      found = await cachedRows(`promotions?select=*&number=eq.${n}&limit=1`, key);
     }
   }
   const row = found[0];
@@ -115,9 +131,19 @@ export const Route = createFileRoute("/api/public/tenant-token")({
           const requestedSelector = promotionSelector(requestedValue);
           if (requestedValue && !requestedSelector) return json({ error: "معرّف الدفعة غير صالح." }, 400);
 
+          /* تحقق الجلسة يبدأ فوراً بالتوازي مع البحث عن الدفعة (كانا متتابعين) */
+          const authHeader = request.headers.get("authorization") ?? "";
+          const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
+          const authPromise: Promise<Response | null> | null = bearer
+            ? fetch(`${SUPABASE_URL}/auth/v1/user`, {
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${bearer}` },
+                cache: "no-store",
+              }).catch(() => null)
+            : null;
+
           let promo: Promotion | null = null;
           if (!isLocal && !isProject) {
-            const byDomain = await rows(
+            const byDomain = await cachedRows(
               `promotions?select=*&domain=eq.${encodeURIComponent(host)}&limit=1`,
               serviceKey,
             );
@@ -139,17 +165,27 @@ export const Route = createFileRoute("/api/public/tenant-token")({
           if (!promo || typeof promo.id !== "string") return json({ error: "هذه الدفعة غير موجودة." }, 404);
           const promotionId = promo.id;
           const promotionNumber = Number(promo.number);
-          const authHeader = request.headers.get("authorization") ?? "";
-          const bearer = /^Bearer\s+(.+)$/i.exec(authHeader.trim())?.[1];
+
+          /* بيانات الجامعة تُجلب بالتوازي مع التحقق من المشرف */
+          const institutionId = promo["institution_id"];
+          const institutionPromise: Promise<Row[]> = typeof institutionId === "string"
+            ? cachedRows(
+                `institutions?select=id,slug,name_ar,name_fr,short_name,logo_url&id=eq.${encodeURIComponent(institutionId)}&limit=1`,
+                serviceKey,
+              ).catch((error) => {
+                // Old ISCAE deployments remain usable during rollout, so a missing institutions table is ignored.
+                console.warn("[tenant-token] institution lookup skipped during migration rollout", error);
+                return [] as Row[];
+              })
+            : Promise.resolve([] as Row[]);
+
           let userId: string | null = null;
           let email = "";
           let platform = false;
           let authRole: "anon" | "authenticated" = "anon";
-          if (bearer) {
-            const auth = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-              headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${bearer}` },
-              cache: "no-store",
-            });
+          if (bearer && authPromise) {
+            const auth = await authPromise;
+            if (!auth) throw new Error("Supabase auth lookup failed");
             if (!auth.ok) return json({ error: "جلسة الدخول منتهية أو غير صالحة." }, 401);
             const user = (await auth.json()) as { id?: string; email?: string };
             if (!user.id) return json({ error: "تعذر التحقق من الحساب." }, 401);
@@ -167,21 +203,9 @@ export const Route = createFileRoute("/api/public/tenant-token")({
             }
           }
 
-          // Include institution branding when the additive migration is installed. Old ISCAE
-          // deployments remain usable during rollout, so a missing institutions table is ignored.
           let publicPromo: Promotion = promo;
-          const institutionId = promo["institution_id"];
-          if (typeof institutionId === "string") {
-            try {
-              const institutions = await rows(
-                `institutions?select=id,slug,name_ar,name_fr,short_name,logo_url&id=eq.${encodeURIComponent(institutionId)}&limit=1`,
-                serviceKey,
-              );
-              if (institutions[0]) publicPromo = { ...promo, institution: institutions[0] };
-            } catch (error) {
-              console.warn("[tenant-token] institution lookup skipped during migration rollout", error);
-            }
-          }
+          const institutions = await institutionPromise;
+          if (institutions[0]) publicPromo = { ...promo, institution: institutions[0] };
 
           const now = Math.floor(Date.now() / 1000);
           const token = await signJwt({
