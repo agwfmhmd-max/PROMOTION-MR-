@@ -148,6 +148,10 @@ export async function fetchPromoLogoBytes(
     return null;
   }
   if (signedUrl.hostname !== new URL(SUPABASE_URL).hostname) return null;
+  if (signedUrl.pathname.startsWith("/object/")) {
+    signedUrl.pathname = `/storage/v1${signedUrl.pathname}`;
+  }
+  if (!signedUrl.pathname.startsWith("/storage/v1/object/sign/")) return null;
   const imageResponse = await fetch(signedUrl, { cache: "no-store" }).catch(() => null);
   if (!imageResponse?.ok) return null;
   const mime = (imageResponse.headers.get("content-type") ?? "").split(";")[0].toLowerCase();
