@@ -16,7 +16,9 @@ import { Route as ApiPublicGraduateSignupRouteImport } from './routes/api/public
 import { Route as ApiPublicTenantTokenRouteImport } from './routes/api/public/tenant-token'
 import { Route as ApiPublicAdminCreateAdminRouteImport } from './routes/api/public/admin/create-admin'
 import { Route as ApiPublicAdminCreateHeadRouteImport } from './routes/api/public/admin/create-head'
+import { Route as ApiPublicPromoManifestRouteImport } from './routes/api/public/promo/manifest'
 import { Route as ApiPublicPromoProvisionRouteImport } from './routes/api/public/promo/provision'
+import { Route as ApiPublicPromoPwaIconRouteImport } from './routes/api/public/promo/pwa-icon'
 import { Route as ApiPublicPushGraduateStatusRouteImport } from './routes/api/public/push/graduate-status'
 import { Route as ApiPublicPushSendRouteImport } from './routes/api/public/push/send'
 import { Route as ApiPublicPushVapidKeyRouteImport } from './routes/api/public/push/vapid-key'
@@ -60,9 +62,19 @@ const ApiPublicAdminCreateHeadRoute =
     path: '/api/public/admin/create-head',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicPromoManifestRoute = ApiPublicPromoManifestRouteImport.update({
+  id: '/api/public/promo/manifest',
+  path: '/api/public/promo/manifest',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPromoProvisionRoute = ApiPublicPromoProvisionRouteImport.update({
   id: '/api/public/promo/provision',
   path: '/api/public/promo/provision',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPromoPwaIconRoute = ApiPublicPromoPwaIconRouteImport.update({
+  id: '/api/public/promo/pwa-icon',
+  path: '/api/public/promo/pwa-icon',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicPushGraduateStatusRoute =
@@ -90,7 +102,9 @@ export interface FileRoutesByFullPath {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
+  '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
   '/api/public/push/graduate-status': typeof ApiPublicPushGraduateStatusRoute
   '/api/public/push/send': typeof ApiPublicPushSendRoute
   '/api/public/push/vapid-key': typeof ApiPublicPushVapidKeyRoute
@@ -103,7 +117,9 @@ export interface FileRoutesByTo {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
+  '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
   '/api/public/push/graduate-status': typeof ApiPublicPushGraduateStatusRoute
   '/api/public/push/send': typeof ApiPublicPushSendRoute
   '/api/public/push/vapid-key': typeof ApiPublicPushVapidKeyRoute
@@ -117,7 +133,9 @@ export interface FileRoutesById {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
+  '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
   '/api/public/push/graduate-status': typeof ApiPublicPushGraduateStatusRoute
   '/api/public/push/send': typeof ApiPublicPushSendRoute
   '/api/public/push/vapid-key': typeof ApiPublicPushVapidKeyRoute
@@ -132,7 +150,9 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
+    | '/api/public/promo/pwa-icon'
     | '/api/public/push/graduate-status'
     | '/api/public/push/send'
     | '/api/public/push/vapid-key'
@@ -145,7 +165,9 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
+    | '/api/public/promo/pwa-icon'
     | '/api/public/push/graduate-status'
     | '/api/public/push/send'
     | '/api/public/push/vapid-key'
@@ -158,7 +180,9 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
+    | '/api/public/promo/pwa-icon'
     | '/api/public/push/graduate-status'
     | '/api/public/push/send'
     | '/api/public/push/vapid-key'
@@ -172,7 +196,9 @@ export interface RootRouteChildren {
   ApiPublicTenantTokenRoute: typeof ApiPublicTenantTokenRoute
   ApiPublicAdminCreateAdminRoute: typeof ApiPublicAdminCreateAdminRoute
   ApiPublicAdminCreateHeadRoute: typeof ApiPublicAdminCreateHeadRoute
+  ApiPublicPromoManifestRoute: typeof ApiPublicPromoManifestRoute
   ApiPublicPromoProvisionRoute: typeof ApiPublicPromoProvisionRoute
+  ApiPublicPromoPwaIconRoute: typeof ApiPublicPromoPwaIconRoute
   ApiPublicPushGraduateStatusRoute: typeof ApiPublicPushGraduateStatusRoute
   ApiPublicPushSendRoute: typeof ApiPublicPushSendRoute
   ApiPublicPushVapidKeyRoute: typeof ApiPublicPushVapidKeyRoute
@@ -229,11 +255,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAdminCreateHeadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/promo/manifest': {
+      id: '/api/public/promo/manifest'
+      path: '/api/public/promo/manifest'
+      fullPath: '/api/public/promo/manifest'
+      preLoaderRoute: typeof ApiPublicPromoManifestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/promo/provision': {
       id: '/api/public/promo/provision'
       path: '/api/public/promo/provision'
       fullPath: '/api/public/promo/provision'
       preLoaderRoute: typeof ApiPublicPromoProvisionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/promo/pwa-icon': {
+      id: '/api/public/promo/pwa-icon'
+      path: '/api/public/promo/pwa-icon'
+      fullPath: '/api/public/promo/pwa-icon'
+      preLoaderRoute: typeof ApiPublicPromoPwaIconRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/push/graduate-status': {
@@ -269,7 +309,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicTenantTokenRoute: ApiPublicTenantTokenRoute,
   ApiPublicAdminCreateAdminRoute: ApiPublicAdminCreateAdminRoute,
   ApiPublicAdminCreateHeadRoute: ApiPublicAdminCreateHeadRoute,
+  ApiPublicPromoManifestRoute: ApiPublicPromoManifestRoute,
   ApiPublicPromoProvisionRoute: ApiPublicPromoProvisionRoute,
+  ApiPublicPromoPwaIconRoute: ApiPublicPromoPwaIconRoute,
   ApiPublicPushGraduateStatusRoute: ApiPublicPushGraduateStatusRoute,
   ApiPublicPushSendRoute: ApiPublicPushSendRoute,
   ApiPublicPushVapidKeyRoute: ApiPublicPushVapidKeyRoute,

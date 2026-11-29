@@ -1,0 +1,91 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { resolvePromoPwa } from "@/lib/promo-pwa";
+
+function noStoreHeaders(contentType: string): HeadersInit {
+  return {
+    "content-type": contentType,
+    "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+    pragma: "no-cache",
+    vary: "Host",
+  };
+}
+function jsonError(message: string, status: number): Response {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: noStoreHeaders("application/json; charset=utf-8"),
+  });
+}
+function safePagePath(requestUrl: URL, slug: string): { startUrl: string; scope: string } {
+  const raw = requestUrl.searchParams.get("page") ?? "";
+  if (raw.startsWith("/promo/")) {
+    const path = raw.split(/[?#]/)[0];
+    const routeValue = path.slice("/promo/".length).replace(/\/$/, "").toLowerCase();
+    const routeSlug = /^\d{1,3}$/.test(routeValue)
+      ? `iscae-promo-${Number(routeValue)}`
+      : /-\d{1,3}$/.test(routeValue)
+        ? `${routeValue.replace(/-\d{1,3}$/, "")}-promo-${Number(routeValue.match(/-(\d{1,3})$/)?.[1])}`
+        : routeValue;
+    if (routeSlug === slug) return { startUrl: path, scope: "/promo/" };
+  }
+  if (raw.startsWith("/site/"))
+    return { startUrl: `/site/index.html?promo=${encodeURIComponent(slug)}`, scope: "/site/" };
+  return { startUrl: `/site/index.html?promo=${encodeURIComponent(slug)}`, scope: "/" };
+}
+
+export const Route = createFileRoute("/api/public/promo/manifest")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        try {
+          const url = new URL(request.url);
+          const resolved = await resolvePromoPwa(request);
+          if (!resolved) return jsonError("Promotion introuvable.", 404);
+          const { promotion, institution } = resolved;
+          const slug = String(promotion.slug || `iscae-promo-${promotion.number}`).toLowerCase();
+          const { startUrl, scope } = safePagePath(url, slug);
+          const short = institution?.short_name || "Promotion";
+          const labelFr =
+            promotion.name_fr ||
+            `${promotion.number}${promotion.number === 1 ? "ère" : "ème"} Promotion`;
+          const labelAr = promotion.name_ar || `الدفعة ${promotion.number}`;
+          const name = institution?.name_fr
+            ? `${institution.name_fr} — ${labelFr}`
+            : `${institution?.name_ar || short} — ${labelAr}`;
+          const promotionParam = encodeURIComponent(slug);
+          const icon = `/api/public/promo/pwa-icon?promotion=${promotionParam}`;
+          const manifest = {
+            id: startUrl,
+            name,
+            short_name: `${short} ${promotion.number}`.slice(0, 20),
+            description: `${short} — ${labelFr} / ${labelAr}`,
+            start_url: startUrl,
+            scope,
+            display: "standalone",
+            background_color: "#180a42",
+            theme_color: "#180a42",
+            icons: [
+              { src: icon, sizes: "any", type: "image/svg+xml", purpose: "any" },
+              {
+                src: `${icon}&maskable=1`,
+                sizes: "any",
+                type: "image/svg+xml",
+                purpose: "maskable",
+              },
+            ],
+          };
+          return new Response(JSON.stringify(manifest), {
+            headers: noStoreHeaders("application/manifest+json; charset=utf-8"),
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "PWA_MANIFEST_ERROR";
+          return jsonError(
+            message === "PWA_SERVER_KEY_MISSING"
+              ? "PWA server configuration is unavailable."
+              : "تعذّر تجهيز ملف تثبيت الدفعة.",
+            message === "PWA_SERVER_KEY_MISSING" ? 503 : 500,
+          );
+        }
+      },
+    },
+  },
+});

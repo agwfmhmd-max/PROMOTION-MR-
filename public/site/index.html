@@ -38,13 +38,36 @@
 <meta property="og:description" content="ابحث عن معلوماتك كخريج وتابع استعدادات حفل توزيع شهادات التكريم." />
 <meta property="og:type" content="website" />
 <meta name="twitter:card" content="summary_large_image" />
-<!-- PWA: قابلية التثبيت على الهاتف والحاسوب -->
-<link rel="manifest" href="manifest.json" />
+<!-- PWA: يطلب المتصفح ملف تثبيت خاصاً بالدفعة قبل تحميل بيانات الواجهة. -->
+<script>
+(function(){
+  try {
+    var current = new URL(location.href);
+    var selector = (current.searchParams.get("promo") || "").trim().toLowerCase();
+    if (!selector) {
+      var route = current.pathname.match(/^\/promo\/([a-z0-9-]+)\/?$/i);
+      if (route) selector = route[1].toLowerCase();
+      else {
+        var host = location.hostname.toLowerCase().split(".")[0];
+        var tenantHost = host.match(/^([a-z0-9-]+-promo-[1-9][0-9]{0,2})$/);
+        var legacyHost = host.match(/^iscae-promo-([1-9][0-9]{0,2})(?:-|$)/);
+        selector = tenantHost ? tenantHost[1] : (legacyHost ? legacyHost[1] : "");
+      }
+    }
+    var manifest = document.createElement("link");
+    manifest.rel = "manifest";
+    var page = current.pathname + (selector ? "?promo=" + encodeURIComponent(selector) : "");
+    manifest.href = "/api/public/promo/manifest" + (selector ? "?promotion=" + encodeURIComponent(selector) : "") + "&page=" + encodeURIComponent(page);
+    if (!selector) manifest.href = "/api/public/promo/manifest?page=" + encodeURIComponent(page);
+    document.head.appendChild(manifest);
+  } catch (_) {}
+})();
+</script>
 <meta name="theme-color" content="#180a42" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="ISCAE" />
+<meta name="apple-mobile-web-app-title" content="PROMO MR" />
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
 <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png" />
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -2409,6 +2432,8 @@ function applyBranding() {
   const institution = promoInstitutionName(), short = promoInstitutionShort();
   const title = `${short} — ${num}${name ? ` — ${name}` : ""}`;
   document.title = title;
+  const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (appleTitle) appleTitle.content = `${short} ${state.promo.number || ""}`.trim().slice(0, 20);
   const metaDescription = t("meta_desc", { promo, institution });
   setMeta('meta[name="description"]', metaDescription);
   setMeta('meta[property="og:title"]', title);
@@ -6093,11 +6118,10 @@ async function renderNotifsTab(panel) {
 }
 
 /* ------------------------- 18b. APP ICON = PROMO LOGO -------------------------
-   أيقونة التثبيت (PWA) وأيقونة التبويب (favicon) وأيقونة iOS تُولَّد من شعار الدفعة نفسه،
-   فإذا غيّر المشرف الرئيسي الشعار تتغير الأيقونة تلقائياً (manifest ديناميكي). */
+   ملف التثبيت خاص بالدفعة منذ طلب الصفحة الأول؛ وتُحدّث أيقونات التبويب وiOS بعد تحميل شعارها. */
 const PWA_ICON_CACHE = "promo-pwa-icons-v6-field-templates";
 const pwaIconCacheKey = () => `${PWA_ICON_CACHE}:${tenantSelector() || "host"}`;
-let pwaIconKey = "", pwaIconToken = 0, pwaManifestUrl = "";
+let pwaIconKey = "", pwaIconToken = 0;
 function pwaLoadImg(src, cors) {
   return new Promise((res, rej) => {
     const im = new Image(); if (cors) im.crossOrigin = "anonymous";
@@ -6129,34 +6153,7 @@ async function pwaApplyIcons(ic) {
     const sz = l.getAttribute("sizes"); l.href = sz === "16x16" ? ic.f16 : ic.f32;
   });
   const at = document.querySelector('link[rel="apple-touch-icon"]'); if (at) at.href = ic.a180;
-  const mf = document.querySelector('link[rel="manifest"]'); if (!mf) return;
-  const base = new URL("manifest.json", document.baseURI);
-  let m; try { const r = await fetch(base.href, { cache: "no-store" }); m = await r.json(); } catch (e) { return; }
-  const abs = v => new URL(v, base).href;
-  const selector = tenantSelector() || state.promo.slug || `iscae-promo-${state.promo.number}`;
-  const startPath = `index.html?promo=${encodeURIComponent(selector)}`;
-  m.name = `${promoInstitutionName()} — ${promoLabel()}`;
-  m.short_name = `${promoInstitutionShort()} ${state.promo.number}`.slice(0, 20);
-  m.description = t("meta_desc", { promo: promoLabel(), institution: promoInstitutionName() });
-  m.id = abs(startPath);
-  m.start_url = abs(startPath);
-  m.scope = abs("./");
-  m.icons = [
-    { src: ic.f32,  sizes: "32x32",   type: "image/png" },
-    { src: ic.i192, sizes: "192x192", type: "image/png", purpose: "any" },
-    { src: ic.i192, sizes: "192x192", type: "image/png", purpose: "maskable" },
-    { src: ic.i512, sizes: "512x512", type: "image/png", purpose: "any" },
-    { src: ic.i512, sizes: "512x512", type: "image/png", purpose: "maskable" }
-  ];
-  if (Array.isArray(m.screenshots)) m.screenshots.forEach(x => { x.src = ic.i192; });
-  if (Array.isArray(m.shortcuts)) m.shortcuts.forEach(sc => {
-    if (sc.url) sc.url = abs(`index.html?promo=${encodeURIComponent(tenantSelector() || state.promo.slug || "iscae-promo-18")}#${String(sc.url).split("#")[1] || "search"}`);
-    sc.icons = [{ src: ic.i192, sizes: "192x192", type: "image/png" }];
-  });
-  const old = pwaManifestUrl;
-  pwaManifestUrl = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" }));
-  mf.href = pwaManifestUrl;
-  if (old) URL.revokeObjectURL(old);
+  /* The install manifest is selected in <head> before tenant data loads; keep that stable URL. */
 }
 /** يُستدعى من applyBranding: يعيد توليد الأيقونات فقط عند تغيّر الشعار/رقم الدفعة. */
 async function syncPwaIcons() {
@@ -6589,7 +6586,6 @@ function promoCreateModal(data) {
   m.addEventListener("input", refreshAutoName); m.addEventListener("change", refreshAutoName); refreshAutoName();
   let catPick = null;
   const catInstSel = m.querySelector("#pcCatInst"), catModeSel = m.querySelector("#pcCatMode"), catFormWrap = m.querySelector("#pcCatFormWrap"), catFormSel = m.querySelector("#pcCatForm"), catGroupWrap = m.querySelector("#pcCatGroupWrap"), catGroupList = m.querySelector("#pcCatGroupList"), catInfo = m.querySelector("#pcCatInfo");
-  const fitJoin = (parts, sep, max) => { let out = ""; for (const part of parts) { const next = out ? out + sep + part : part; if (next.length > max) break; out = next; } return out; };
   const applyCatalogPick = () => {
     if (!catInstSel) return;
     const inst = catalog.find(x => x.code === catInstSel.value);
@@ -6611,27 +6607,23 @@ function promoCreateModal(data) {
     const form = single ? forms.find(x => x.code === catFormSel.value) : null;
     const picked = group ? forms.filter(x => { const box = catGroupList.querySelector(`[data-grp="${CSS.escape(x.code)}"]`); return box && box.checked; }) : [];
     catPick = { inst, form, group: group ? picked : null };
-    const groupShort = () => {
-      const base = inst.code, tails = picked.map(x => x.code.startsWith(base + "-") ? x.code.slice(base.length + 1) : x.code);
-      return (base + "-" + fitJoin(tails, "-", 31 - base.length)).replace(/-$/, "").slice(0, 32);
-    };
-    const shortCode = form ? form.code : (group && picked.length ? groupShort() : inst.short_name);
-    const slug = String(group && !picked.length ? inst.code : shortCode).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+    /* Keep the catalog institution as the parent; specialties identify the cohort, not a new institution. */
+    const shortCode = String(inst.short_name || inst.code).slice(0, 32);
+    const slug = String(inst.code).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
     const existing = institutions.find(i => i.slug === slug);
     const setVal = (sel, val) => { const el = m.querySelector(sel); if (el) el.value = val; };
     if (institutionSelect) {
       if (existing) institutionSelect.value = existing.id;
       else {
         institutionSelect.value = "__new__";
-        const arNames = group && picked.length ? picked.map(x => x.name_ar).join(" + ") : "", frNames = group && picked.length ? picked.map(x => x.name_fr).join(" + ") : "";
-        setVal("#pcNameAr", (form ? `${inst.name_ar}-تخصص ${form.name_ar}` : (arNames ? `${inst.name_ar}-تخصصات ${arNames}` : inst.name_ar)).slice(0, 120));
-        setVal("#pcNameFr", (form ? `${inst.name_fr} - Spécialité ${form.name_fr}` : (frNames ? `${inst.name_fr} - Spécialités ${frNames}` : inst.name_fr)).slice(0, 120));
-        setVal("#pcShort", shortCode.slice(0, 32)); setVal("#pcSlug", slug); setVal("#pcNumber", 1);
+        setVal("#pcNameAr", String(inst.name_ar || inst.short_name || inst.code).slice(0, 120));
+        setVal("#pcNameFr", String(inst.name_fr || inst.short_name || inst.code).slice(0, 120));
+        setVal("#pcShort", shortCode); setVal("#pcSlug", slug); setVal("#pcNumber", 1);
       }
       institutionSelect.onchange();
     }
     const note = group && picked.length < 2 ? `<b style="color:#b45309">${LL("اختر تخصصين على الأقل لتكوين الدفعة.", "Choisissez au moins deux spécialités pour former la promotion.")}</b><br>` : "";
-    if (catInfo) catInfo.innerHTML = `${note}${esc(catName(inst))}${form ? ` ← ${esc(catName(form))}` : ""}${group && picked.length ? ` ← ${picked.map(x => esc(catName(x))).join(" + ")}` : ""}${inst.website ? ` · <a href="${esc(inst.website)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(inst.website)}</a>` : ""}<br>${existing ? LL("هذه المؤسسة/المجموعة موجودة في المنصة: سيُقترح رقم الدفعة التالي.", "Cet établissement/groupe existe déjà : le numéro suivant est proposé.") : LL("ستُنشأ عند الحفظ. يمكنك رفع شعارها الرسمي في الحقل أدناه، وإلا يُستخدم شعار تلقائي يمكن استبداله لاحقاً.", "Sera créé à l’enregistrement. Vous pouvez téléverser le logo officiel ci-dessous, sinon un logo automatique est utilisé et peut être remplacé plus tard.")}`;
+    if (catInfo) catInfo.innerHTML = `${note}${esc(catName(inst))}${form ? ` ← ${esc(catName(form))}` : ""}${group && picked.length ? ` ← ${picked.map(x => esc(catName(x))).join(" + ")}` : ""}${inst.website ? ` · <a href="${esc(inst.website)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(inst.website)}</a>` : ""}<br>${existing ? LL("ستُنشأ الدفعة تحت المؤسسة الأصلية، مع استخدام رقمها التالي.", "La promotion sera créée sous l’établissement d’origine avec le prochain numéro disponible.") : LL("ستُنشأ المؤسسة الأصلية مرة واحدة، ثم تُربط بها الدفعة والتخصصات المختارة.", "L’établissement d’origine sera créé une seule fois, puis lié à la promotion et aux spécialités choisies.")}`;
     prev();
   };
   if (catInstSel) { catInstSel.onchange = applyCatalogPick; catModeSel.onchange = applyCatalogPick; catFormSel.onchange = applyCatalogPick; }
@@ -6689,7 +6681,7 @@ function promoCreateModal(data) {
       let data, error;
       if (institutionReady) {
       if (catModeSel && catModeSel.value === "group" && (!catPick || !catPick.group || catPick.group.length < 2)) throw new Error(LL("اختر تخصصين على الأقل لتكوين الدفعة.", "Choisissez au moins deux spécialités pour former la promotion."));
-        ({ data, error } = await db.rpc("platform_create_institution_promotion_with_options", {
+        const createArgs = {
           _institution_id: chosen?.id || null,
           _institution_slug: isNewInstitution ? instSlug : null,
           _institution_name_ar: isNewInstitution ? (nameAr || null) : null,
@@ -6698,19 +6690,23 @@ function promoCreateModal(data) {
           _number: n, _name_fr: String(v.fr || "").trim() || null, _name_ar: String(v.ar || "").trim() || null,
           _registration_mask: registrationMask,
           _night_event_enabled: nightEnabledForNewPromo
-        }));
+        };
+        if (catModeSel && catModeSel.value === "group") {
+          ({ data, error } = await db.rpc("platform_create_institution_promotion_with_specialties", {
+            ...createArgs,
+            _items: catPick.group.map(x => ({ name: x.name_ar, name_fr: x.name_fr, code: x.code }))
+          }));
+        } else {
+          ({ data, error } = await db.rpc("platform_create_institution_promotion_with_options", createArgs));
+        }
       } else {
         ({ data, error } = await db.rpc("platform_create_promotion", { _number: n, _name_fr: String(v.fr || "").trim() || null, _name_ar: String(v.ar || "").trim() || null }));
       }
       if (error) {
         const em = String(error.message || "");
-        throw new Error(/PROMO_EXISTS/.test(em) ? t("promos_err_exists") : /INSTITUTION_NAME_REQUIRED/.test(em) ? t("promos_err_institution_name") : /INVALID_INSTITUTION_SLUG/.test(em) ? t("promos_err_institution_slug") : /INVALID_REGISTRATION_MASK/.test(em) ? t("promos_reg_mask_invalid") : isMissingRelation(error) ? t("promos_err_missing") : em);
+        throw new Error(/PROMO_EXISTS/.test(em) ? t("promos_err_exists") : /INSTITUTION_NAME_REQUIRED/.test(em) ? t("promos_err_institution_name") : /INVALID_INSTITUTION_SLUG/.test(em) ? t("promos_err_institution_slug") : /INVALID_REGISTRATION_MASK/.test(em) ? t("promos_reg_mask_invalid") : /SPECIALTIES_/.test(em) ? LL("تعذر تكوين مجموعة التخصصات؛ لم تُنشأ الدفعة. راجع الاختيارات وحاول مجدداً.", "Impossible de créer le groupe de spécialités ; la promotion n’a pas été créée. Vérifiez la sélection et réessayez.") : isMissingRelation(error) ? t("promos_err_missing") : em);
       }
       const promo = Array.isArray(data) ? data[0] : data;
-      if (promo?.id && catPick && catPick.group && catPick.group.length) {
-        const gs = await db.rpc("platform_add_promotion_specialties", { _promotion_id: promo.id, _items: catPick.group.map(x => ({ name: x.name_ar, name_fr: x.name_fr, code: x.code })) });
-        if (gs.error) toast(LL("أُنشئت الدفعة لكن تعذرت إضافة التخصصات: ", "Promotion créée mais les spécialités n’ont pas pu être ajoutées : ") + (gs.error.message || ""), "err");
-      }
       if (promo?.id && catPick && catPick.form) {
         const ss = await db.rpc("platform_set_single_specialty", { _promotion_id: promo.id, _enabled: true, _name_ar: String(catPick.form.name_ar).slice(0, 120), _name_fr: String(catPick.form.name_fr).slice(0, 120) });
         if (ss.error) toast(LL("أُنشئت الدفعة لكن تعذر ضبط التخصص الواحد: ", "Promotion créée mais la spécialité unique n’a pas pu être définie : ") + (ss.error.message || ""), "err");
