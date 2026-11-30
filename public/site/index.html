@@ -1255,7 +1255,7 @@ html.dark .topnav a[aria-current="true"],html.dark .topnav a:hover{background:va
         <h2 class="finder-title" id="finderTitle"></h2>
         <div class="finder-box" role="search">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.7" y2="16.7"/></svg>
-          <input id="searchInput" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="6" dir="ltr" />
+          <input id="searchInput" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="80" dir="ltr" />
           <button type="button" class="finder-clear" id="searchClear" hidden>×</button>
           <button type="button" class="btn btn-primary" id="btnSearch" data-i18n="search_btn" style="min-height:48px">بحث</button>
         </div>
@@ -1275,6 +1275,11 @@ html.dark .topnav a[aria-current="true"],html.dark .topnav a:hover{background:va
         <div class="events-grid" id="eventsGrid"></div>
       </section>
 
+      <!-- Customer testimonials -->
+      <section class="landing-section scroll-reveal" id="testimonials" aria-labelledby="testimonialsHeading">
+        <div class="section-title"><h2 id="testimonialsHeading" data-i18n="testimonials_title">آراء العملاء</h2><p data-i18n="testimonials_subtitle">تجارب وآراء من استفادوا من المنصة</p></div>
+        <div class="mini-grid" id="testimonialsGrid" style="margin-top:24px"><div class="empty" data-i18n="testimonials_empty">لا توجد آراء منشورة حالياً.</div></div>
+      </section>
       <!-- Per specialty -->
       <section class="landing-section specialties-section scroll-reveal" id="specialties" aria-labelledby="specialtiesHeading">
         <div class="section-title">
@@ -1521,6 +1526,7 @@ const state = {
   admins: [],
   students: [],
   settings: null,
+  testimonials: [],
   publicSummary: null,       // aggregated public counts only; never student rows or session data
   publicCacheActive: false,  // true only while stale aggregate data is shown during revalidation
   ceremonies: [],          // [{...ceremony, card_types:[...]}]
@@ -2146,6 +2152,7 @@ Object.assign(I18N, {
   search_clear:{ar:"مسح البحث",fr:"Effacer la recherche"},
   nav_home:{ar:"الرئيسية",fr:"Accueil"},nav_grads:{ar:"الخريجون",fr:"Diplômés"},
   nav_events:{ar:"الفعاليات",fr:"Événements"},nav_specialties:{ar:"التخصصات",fr:"Spécialités"},
+  testimonials_title:{ar:"آراء العملاء",fr:"Avis des clients"}, testimonials_subtitle:{ar:"تجارب وآراء من استفادوا من المنصة",fr:"Expériences de ceux qui ont utilisé la plateforme"}, testimonials_empty:{ar:"لا توجد آراء منشورة حالياً.",fr:"Aucun avis publié pour le moment."}, testimonials_manage:{ar:"آراء العملاء",fr:"Avis des clients"}, testimonials_add:{ar:"+ إضافة رأي",fr:"+ Ajouter un avis"}, testimonials_author:{ar:"اسم العميل",fr:"Nom du client"}, testimonials_quote_ar:{ar:"الرأي بالعربية",fr:"Avis en arabe"}, testimonials_quote_fr:{ar:"الرأي بالفرنسية",fr:"Avis en français"}, testimonials_image:{ar:"رابط الصورة (اختياري)",fr:"URL de l'image (facultatif)"}, testimonials_publish:{ar:"يبدأ الظهور في",fr:"Visible à partir de"}, testimonials_hide:{ar:"يُخفى في (اختياري)",fr:"Masqué à (facultatif)"}, testimonials_visible:{ar:"ظاهر",fr:"Visible"}, testimonials_hidden:{ar:"مخفي",fr:"Masqué"}, testimonials_save:{ar:"حفظ الرأي",fr:"Enregistrer"}, testimonials_edit:{ar:"تعديل",fr:"Modifier"}, testimonials_delete:{ar:"حذف",fr:"Supprimer"}, testimonials_saved:{ar:"تم حفظ الرأي",fr:"Avis enregistré"}, testimonials_deleted:{ar:"تم حذف الرأي",fr:"Avis supprimé"}, testimonials_cancel:{ar:"إلغاء",fr:"Annuler"}, category_visibility_title:{ar:"إظهار وإخفاء الفئات",fr:"Visibilité des catégories"}, category_visibility_note:{ar:"يمكن التحكم في كل فئة على حدة؛ عند الإخفاء لا تظهر للعامة في الإحصاءات أو ملف الخريج.",fr:"Chaque catégorie est contrôlable séparément ; masquée, elle n'apparaît plus dans les statistiques ni le profil public."},
   n_results:{ar:"{n} خريج",fr:"{n} diplômé(s)"},
   show_more:{ar:"عرض المزيد",fr:"Afficher plus"},
   empty_title:{ar:"لم يتم العثور على الطالب",fr:"Aucun diplômé trouvé"},
@@ -2573,7 +2580,7 @@ const legacyId = q => (tenantOn() ? q : q.eq("id", 1));
 const PUBLIC_LAUNCH_DB = "iscae-public-launch-v2";
 const PUBLIC_LAUNCH_STORE = "snapshots";
 let publicLaunchDbPromise = null;
-const PUBLIC_STARTUP_SETTINGS = ["graduation_date", "night_party_date", "theme_preset", "theme_custom_color", "show_category_stats", "total_graduates_override", "specialty_counts_override", "show_phone_in_search", "cat_a_limit", "cat_b_limit", "cat_c_limit", "cat_d_limit"];
+const PUBLIC_STARTUP_SETTINGS = ["graduation_date", "night_party_date", "theme_preset", "theme_custom_color", "show_category_stats", "show_category_a", "show_category_b", "show_category_c", "show_category_d", "total_graduates_override", "specialty_counts_override", "show_phone_in_search", "cat_a_limit", "cat_b_limit", "cat_c_limit", "cat_d_limit"];
 function openPublicLaunchDB() {
   if (!window.indexedDB) return Promise.resolve(null);
   if (!publicLaunchDbPromise) publicLaunchDbPromise = new Promise((resolve, reject) => {
@@ -2895,6 +2902,9 @@ function displayTotalGraduates() {
 function categoryStatsVisible() {
   return (state.settings || {}).show_category_stats !== false;
 }
+function categoryVisible(category) {
+  return (state.settings || {})[`show_category_${String(category || '').toLowerCase()}`] !== false;
+}
 
 function renderStats() {
   const total = displayTotalGraduates();
@@ -2915,8 +2925,7 @@ function renderStats() {
     ${statCard("c-violet", total, t("stat_graduate"), iconUsers)}
     ${statCard("c-emerald", specs, t("stat_specialty"), iconBook)}
     ${categoryStatsVisible() ? `
-      ${statCard("c-indigo", cats.A + cats.B, t("stat_cat_ab"), iconStar)}
-      ${statCard("c-amber", cats.C + cats.D, t("stat_cat_cd"), iconStar)}
+      ${["A","B","C","D"].filter(categoryVisible).map((cat, i) => statCard(["c-indigo","c-emerald","c-amber","c-violet"][i], cats[cat], `${t("kpi_cat_prefix")}${cat}`, iconStar)).join("")}
       ${unassigned ? statCard("c-neutral", unassigned, t("stat_unassigned"), iconUsers) : ""}` : ""}
   `;
 
@@ -3169,7 +3178,7 @@ function showProfile(st, reg) {
   const profileSpecialty = state.lang === "fr" ? (st?.specialty_name_fr || st?.specialty_name || "") : (st?.specialty_name || st?.specialty_name_fr || "");
   const facts = st ? [
     [t("label_specialty"), profileSpecialty],
-    [t("label_category"), st.category],
+    [t("label_category"), categoryVisible(st.category) ? st.category : ""],
     [t("label_order_in_specialty"), st.order_index],
     [t("label_phone"), phoneVisible() && st.phone ? String(st.phone).trim() : ""],
     [t("label_sash_name"), sashName(st)],
@@ -3358,7 +3367,7 @@ function showDash() {
 /* ------------------------- 11. DASHBOARD SHELL ------------------------- */
 function tabsForRole() {
   const list = [{ k: "overview", n: t("nav_overview") }];
-  if (isPlatform()) list.push({ k: "promos", n: t("nav_promos") });
+  if (isPlatform()) list.push({ k: "promos", n: t("nav_promos") }, { k: "testimonials", n: t("nav_testimonials") });
   list.push({ k: "students", n: t("nav_students") });
   if (isSuper()) {
     list.push({ k: "stats", n: t("nav_stats") });
@@ -3421,6 +3430,7 @@ function renderDash() {
   ({
     overview: renderOverview,
     promos: renderPromosTab,
+    testimonials: renderTestimonialsTab,
     stats: renderStatsTab,
     students: renderStudents,
     specialties: renderSpecialties,
@@ -4046,6 +4056,7 @@ function renderSettings(panel) {
         <input type="checkbox" name="show_category_stats" ${s.show_category_stats === false ? "" : "checked"} style="width:18px;height:18px;accent-color:var(--violet-600)" />
         <span>${t("field_show_category_stats")}</span>
       </label>
+      <section class="st-card" style="margin-top:10px"><h4 style="font-weight:900;margin:0 0 6px">${t("category_visibility_title")}</h4><p class="muted" style="font-size:12px;line-height:1.7">${t("category_visibility_note")}</p><div class="grid-2">${["A","B","C","D"].map(c => `<label class="row" style="gap:8px;align-items:center;cursor:pointer;font-weight:700"><input type="checkbox" name="show_category_${c.toLowerCase()}" ${s[`show_category_${c.toLowerCase()}`] === false ? "" : "checked"} style="width:18px;height:18px;accent-color:var(--violet-600)" /><span>${t("kpi_cat_prefix")}${c}</span></label>`).join("")}</div></section>
 
       <h3 style="font-weight:900;margin-top:8px">${t("graduates_counts_title")}</h3>
       <p class="muted" style="font-size:13px;margin-top:-8px">${t("graduates_counts_note")}</p>
@@ -4126,6 +4137,10 @@ function renderSettings(panel) {
     const totalRaw = (f.total_graduates_override ?? "").toString().trim();
     const extraPayload = {
       show_category_stats: !!f.show_category_stats,
+      show_category_a: !!f.show_category_a,
+      show_category_b: !!f.show_category_b,
+      show_category_c: !!f.show_category_c,
+      show_category_d: !!f.show_category_d,
       total_graduates_override: totalRaw === "" ? null : Number(totalRaw),
       specialty_counts_override: singleSpecialtyOn()
         ? (state.settings?.specialty_counts_override ?? null)
@@ -6184,7 +6199,7 @@ function restorePwaIcons() {
    المشرف العام ينشئ دفعة جديدة برقمها فيُنشأ تلقائياً: رابطها iscae-promo-N.vercel.app وشعارها (حسب الرقم)
    وإعداداتها، ثم يعيّن رئيس الدفعة الذي يملك داخل دفعته صلاحيات المشرف الرئيسي السابقة. */
 Object.assign(I18N, {
-  nav_promos:{ar:"الدفعات",fr:"Promotions"},
+  nav_promos:{ar:"الدفعات",fr:"Promotions"}, nav_testimonials:{ar:"آراء العملاء",fr:"Avis des clients"},
   role_platform:{ar:"المشرف العام (Superviseurs)",fr:"Superviseur général"},
   err_admin_other_promo:{ar:"هذا الحساب تابع لدفعة أخرى — افتح رابط دفعتك للدخول.",fr:"Ce compte appartient à une autre promotion — ouvrez le lien de votre promotion."},
   err_forbidden_platform:{ar:"هذه العملية مخصّصة للمشرف العام (Superviseurs) فقط.",fr:"Opération réservée au Superviseur général."},
@@ -6363,6 +6378,22 @@ function promoRowLogoHTML(p) {
   const lang = state.lang, instName = promoInstitutionName(lang, p);
   if (p.logo_url && /^https?:\/\//i.test(p.logo_url)) return `<img src="${esc(p.logo_url)}" alt="${esc(instName)}" decoding="async" />`;
   return defaultPromoLogo(p.number, promoInstitutionShort(p), p.logo_style);
+}
+async function loadPublicTestimonials() {
+  const grid = $("#testimonialsGrid");
+  if (!grid) return;
+  const { data, error } = await db.rpc("get_public_testimonials");
+  if (error) { console.warn("[PROMO MR] testimonials unavailable", error); return; }
+  state.testimonials = Array.isArray(data) ? data : [];
+  grid.innerHTML = state.testimonials.length ? state.testimonials.map(x => `<article class="st-card"><div class="row" style="align-items:center;gap:10px">${x.image_url ? `<img src="${esc(x.image_url)}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover" loading="lazy">` : ""}<b>${esc(x.author_name)}</b></div><p style="line-height:1.85">${esc(state.lang === "fr" ? (x.quote_fr || x.quote_ar) : (x.quote_ar || x.quote_fr))}</p></article>`).join("") : `<div class="empty">${t("testimonials_empty")}</div>`;
+}
+async function renderTestimonialsTab(panel) {
+  if (!isPlatform()) { panel.innerHTML = `<div class="empty">${t("err_forbidden_platform")}</div>`; return; }
+  const { data, error } = await db.rpc("platform_list_testimonials");
+  const rows = Array.isArray(data) ? data : [];
+  panel.innerHTML = `<div class="panel-head"><h2>${t("testimonials_manage")}</h2><button class="btn btn-primary btn-sm" id="addTestimonial">${t("testimonials_add")}</button></div>${error ? `<div class="empty">${esc(error.message || error)}</div>` : `<div class="stack">${rows.map(x => `<article class="st-card"><div class="row" style="justify-content:space-between;gap:12px"><div><b>${esc(x.author_name)}</b><p class="muted">${esc(x.quote_ar || x.quote_fr || "")}</p><small class="muted" dir="ltr">${esc(x.publish_at)}${x.hide_at ? ` → ${esc(x.hide_at)}` : ""}</small></div><div class="row"><span class="tag ${x.is_visible ? "tag-A" : "tag-D"}">${x.is_visible ? t("testimonials_visible") : t("testimonials_hidden")}</span><button class="btn btn-ghost btn-sm" data-test-edit="${x.id}">${t("testimonials_edit")}</button><button class="btn btn-danger btn-sm" data-test-delete="${x.id}">${t("testimonials_delete")}</button></div></div></article>`).join("") || `<div class="empty">${t("testimonials_empty")}</div>`}</div>`}`;
+  const open = (x) => { const modal = openModal(`<div class="modal"><div class="modal-head"><h3>${x ? t("testimonials_edit") : t("testimonials_add")}</h3></div><form class="modal-body" id="testimonialForm"><div class="field"><label>${t("testimonials_author")}</label><input name="author_name" required maxlength="160" value="${esc(x?.author_name || "")}"></div><div class="field"><label>${t("testimonials_quote_ar")}</label><textarea name="quote_ar" rows="4">${esc(x?.quote_ar || "")}</textarea></div><div class="field"><label>${t("testimonials_quote_fr")}</label><textarea name="quote_fr" rows="4">${esc(x?.quote_fr || "")}</textarea></div><div class="field"><label>${t("testimonials_image")}</label><input name="image_url" type="url" dir="ltr" value="${esc(x?.image_url || "")}"></div><div class="grid-2"><div class="field"><label>${t("testimonials_publish")}</label><input name="publish_at" type="datetime-local" required value="${toLocalInput(x?.publish_at) || toLocalInput(new Date().toISOString())}"></div><div class="field"><label>${t("testimonials_hide")}</label><input name="hide_at" type="datetime-local" value="${toLocalInput(x?.hide_at)}"></div></div><label class="row"><input name="is_visible" type="checkbox" ${x?.is_visible === false ? "" : "checked"}> ${t("testimonials_visible")}</label><button class="btn btn-primary btn-block">${t("testimonials_save")}</button></form></div>`); modal.querySelector("#testimonialForm").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const { error: saveError } = await db.rpc("platform_save_testimonial", { _id:x?.id || null, _author_name:v.author_name, _quote_ar:v.quote_ar, _quote_fr:v.quote_fr, _image_url:v.image_url || null, _publish_at:new Date(v.publish_at).toISOString(), _hide_at:v.hide_at ? new Date(v.hide_at).toISOString() : null, _is_visible:!!v.is_visible, _sort_order:Number(x?.sort_order || 0) }); if (saveError) { toast(saveError.message || String(saveError), "err"); return; } closeModals(); toast(t("testimonials_saved")); renderTestimonialsTab(panel); }; };
+  $("#addTestimonial").onclick = () => open(null); $$('[data-test-edit]', panel).forEach(b => b.onclick = () => open(rows.find(x => x.id === b.dataset.testEdit))); $$('[data-test-delete]', panel).forEach(b => b.onclick = async () => { const { error: deleteError } = await db.rpc("platform_delete_testimonial", { _id:b.dataset.testDelete }); if (deleteError) { toast(deleteError.message || String(deleteError), "err"); return; } toast(t("testimonials_deleted")); renderTestimonialsTab(panel); });
 }
 async function renderPromosTab(panel) {
   if (!isPlatform()) { panel.innerHTML = `<div class="empty">${t("err_forbidden_platform")}</div>`; return; }
@@ -6950,6 +6981,7 @@ async function init() {
   await resolveTenant();
   if (TENANT.notFound) { hidePlatformAdminGate(); showPromoNotFound(); return; }
   const publicDataPromise = loadPublicData();
+  loadPublicTestimonials();
   try { await db.realtime.setAuth(await getTenantAccessToken()); } catch (err) { console.warn("tenant realtime auth", err); }
   subscribePromoBrandRealtime();
   trackVisit();
@@ -6989,7 +7021,7 @@ window.PromoMRFeatureBridge = {
   toast,
   esc,
   openModal,
-  refresh: () => loadPublicData().then(() => { renderStats(); renderEvents(); runSearch(); }),
+  refresh: () => loadPublicData().then(() => { renderStats(); renderEvents(); runSearch(); loadPublicTestimonials(); }),
   refreshStudentPaymentStatus: () => { if (state.graduatePaymentStatusByPromotion) delete state.graduatePaymentStatusByPromotion[TENANT.id]; state.graduatePaymentStatusFailed=null; }
 };
 initSectionMotion();

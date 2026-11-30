@@ -29,12 +29,12 @@ export async function checkGraduateRegistration(
   const promotion = promotions[0];
   if (!promotion) return { eligible: false };
 
-  if (!promotion.graduate_roster_uploaded) {
-    let mask = String(promotion.registration_mask ?? "").trim().toUpperCase();
-    if (!(mask.length >= 2 && mask.length <= 32 && /^[A-Z0-9#-]+$/.test(mask) && mask.includes("#"))) mask = "I#####";
-    const pattern = new RegExp(`^${mask.replace(/#/g, "[0-9]")}$`);
-    if (!pattern.test(registration)) return { eligible: false, promotion };
-  }
+  // The format belongs to the promotion, not to roster mode. Validate it
+  // before any account/student lookup so invalid values never proceed.
+  let mask = String(promotion.registration_mask ?? "").trim().toUpperCase();
+  if (!(mask.length >= 2 && mask.length <= 32 && /^[A-Z0-9#-]+$/.test(mask) && mask.includes("#"))) mask = "I#####";
+  const pattern = new RegExp(`^${mask.replace(/#/g, "[0-9]")}$`);
+  if (!pattern.test(registration)) return { eligible: false, promotion };
 
   const accountUrl = new URL(`${SUPABASE_URL}/rest/v1/graduate_accounts`);
   accountUrl.searchParams.set("select", "id"); accountUrl.searchParams.set("promotion_id", `eq.${promotionId}`); accountUrl.searchParams.set("registration_number", `ilike.${registration}`); accountUrl.searchParams.set("limit", "1");
