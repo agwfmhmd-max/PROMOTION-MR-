@@ -8,6 +8,7 @@ export type GraduateRegistrationCheck = {
   promotion?: Promotion;
   student?: Row;
   accountExists?: boolean;
+  formatValid?: boolean;
   error?: string;
 };
 
@@ -34,7 +35,7 @@ export async function checkGraduateRegistration(
   let mask = String(promotion.registration_mask ?? "").trim().toUpperCase();
   if (!(mask.length >= 2 && mask.length <= 32 && /^[A-Z0-9#-]+$/.test(mask) && mask.includes("#"))) mask = "I#####";
   const pattern = new RegExp(`^${mask.replace(/#/g, "[0-9]")}$`);
-  if (!pattern.test(registration)) return { eligible: false, promotion };
+  if (!pattern.test(registration)) return { eligible: false, promotion, formatValid: false };
 
   const accountUrl = new URL(`${SUPABASE_URL}/rest/v1/graduate_accounts`);
   accountUrl.searchParams.set("select", "id"); accountUrl.searchParams.set("promotion_id", `eq.${promotionId}`); accountUrl.searchParams.set("registration_number", `ilike.${registration}`); accountUrl.searchParams.set("limit", "1");
@@ -42,7 +43,7 @@ export async function checkGraduateRegistration(
   if (!existingResponse.ok) return { eligible: false, promotion, error: "upstream" };
   const accountExists = (await existingResponse.json() as Row[]).length > 0;
 
-  if (!promotion.graduate_roster_uploaded) return { eligible: !accountExists, accountExists, promotion };
+  if (!promotion.graduate_roster_uploaded) return { eligible: !accountExists, accountExists, promotion, formatValid: true };
   const studentUrl = new URL(`${SUPABASE_URL}/rest/v1/students`);
   studentUrl.searchParams.set("select", "id,full_name,full_name_fr,registration_number,specialty_id,specialties(name,name_fr)");
   studentUrl.searchParams.set("promotion_id", `eq.${promotionId}`);
@@ -52,7 +53,7 @@ export async function checkGraduateRegistration(
   if (!studentResponse.ok) return { eligible: false, promotion, error: "upstream" };
   const students = await studentResponse.json() as Array<Row & { specialties?: { name?: string; name_fr?: string } | null }>;
   const row = students[0];
-  if (!row) return { eligible: false, accountExists, promotion };
+  if (!row) return { eligible: false, accountExists, promotion, formatValid: true };
   const student: Row = { id: row.id, full_name: row.full_name, full_name_fr: row.full_name_fr, registration_number: row.registration_number, specialty_id: row.specialty_id, specialty_name: row.specialties?.name, specialty_name_fr: row.specialties?.name_fr };
-  return { eligible: !accountExists, accountExists, promotion, student };
+  return { eligible: !accountExists, accountExists, promotion, student, formatValid: true };
 }

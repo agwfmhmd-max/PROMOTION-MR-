@@ -25,6 +25,12 @@ function rateLimited(request: Request): boolean {
   return current.count > 10;
 }
 
+function registrationFormatMessage(mask: string | null | undefined): string {
+  const normalized = String(mask ?? "").trim().toUpperCase();
+  const safeMask = /^[A-Z0-9#-]{2,32}$/.test(normalized) && normalized.includes("#") ? normalized : "I#####";
+  return `صيغة رقم التسجيل غير صحيحة. الصيغة المطلوبة: ${safeMask}، مثال: ${safeMask.replace(/#/g, "1")}.`;
+}
+
 export const Route = createFileRoute("/api/public/graduate-registration-check")({
   server: {
     handlers: {
@@ -51,6 +57,7 @@ export const Route = createFileRoute("/api/public/graduate-registration-check")(
           if (!PLATFORM_HOSTS.has(host) && host !== allowedDomain) return noStore({ error: "لا يمكن تنفيذ الطلب من هذا النطاق." }, 403);
         }
         if (check.accountExists && check.promotion?.graduate_roster_uploaded) return noStore({ ok: true, eligible: false, existing_account: true, message: "رقم التسجيل مرتبط بحساب. سجّل الدخول بالبريد الإلكتروني وكلمة المرور.", student: check.student ?? null });
+        if (check.formatValid === false) return noStore({ ok: false, eligible: false, format_valid: false, message: registrationFormatMessage(check.promotion?.registration_mask) }, 400);
         if (!check.eligible) return noStore({ ok: false, eligible: false, message: "رقم التسجيل غير متاح لإنشاء الحساب. تحقق من الرقم أو تواصل مع المشرف الرئيسي." }, 409);
         return noStore({ ok: true, eligible: true, message: "تم التحقق من رقم التسجيل. أكمل إنشاء الحساب.", student: check.student ?? null });
       },

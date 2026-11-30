@@ -41,6 +41,12 @@ function rateLimited(request: Request): boolean {
   return existing.count > 5;
 }
 
+function registrationFormatMessage(mask: string | null | undefined): string {
+  const normalized = String(mask ?? "").trim().toUpperCase();
+  const safeMask = /^[A-Z0-9#-]{2,32}$/.test(normalized) && normalized.includes("#") ? normalized : "I#####";
+  return `صيغة رقم التسجيل غير صحيحة. الصيغة المطلوبة: ${safeMask}، مثال: ${safeMask.replace(/#/g, "1")}.`;
+}
+
 export const Route = createFileRoute("/api/public/graduate-signup")({
   server: {
     handlers: {
@@ -75,6 +81,7 @@ export const Route = createFileRoute("/api/public/graduate-signup")({
         if (check.error) return noStore({ error: "تعذر التحقق من رقم التسجيل." }, 503);
         const promotion = check.promotion;
         if (!promotion) return noStore({ error: "الدفعة غير موجودة." }, 404);
+        if (check.formatValid === false) return noStore({ error: registrationFormatMessage(promotion.registration_mask), format_valid: false }, 400);
         if (!check.eligible) return noStore({ error: "رقم التسجيل غير متاح لإنشاء الحساب. تحقق من الرقم أو تواصل مع المشرف الرئيسي." }, 409);
         if (!promotion.graduate_roster_uploaded && fullName.length < 2) return noStore({ error: "أدخل الاسم الكامل." }, 400);
         const phone = String(body.phone ?? "").trim();

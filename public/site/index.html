@@ -3094,12 +3094,12 @@ async function runSearch(fromUser) {
   clearTimeout(searchTimer);
   const seq = ++searchSeq;
   if (!q) { box.innerHTML = ""; if (hint) hint.classList.remove("err"); if (fromUser === true) toast(t("search_enter_first"), "info"); return; }
-  if (fromUser === true && !safeExactRegistrationLookup(q)) {
+  if (fromUser === true && (!safeExactRegistrationLookup(q) || !registrationNumberValid(q))) {
     if (hint) hint.classList.add("err");
     toast(t("search_invalid_format", { mask: registrationMaskOf(), example: registrationExample() }), "err");
     return;
   }
-  if (!registrationNumberValid(q) && fromUser !== true) { // لا بحث تلقائي إلا بعد اكتمال النمط؛ الإرسال اليدوي يبقى exact-match للتوافق
+  if (!registrationNumberValid(q) && fromUser !== true) { // لا بحث تلقائي إلا بعد اكتمال النمط
     box.innerHTML = "";
     if (hint) hint.classList.remove("err");
     return;
