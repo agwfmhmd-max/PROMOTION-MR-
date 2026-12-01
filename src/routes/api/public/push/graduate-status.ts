@@ -15,7 +15,7 @@ import {
  *  - event = "reviewed" (الافتراضي): مسؤول المالية/المشرف الرئيسي قبل الطلب أو رفضه ← إشعار للخريج.
  * القبول والرفض نفسه محصور في قاعدة البيانات (review_subscription_request) بمسؤول المالية والمشرف الرئيسي فقط.
  */
-type Body = { promotion_id?: unknown; request_id?: unknown; event?: unknown };
+type Body = { promotion_id?: unknown; request_id?: unknown; event?: unknown; batch_id?: unknown; match_id?: unknown };
 type ReviewedRequest = {
   id: string;
   promotion_id: string;
@@ -27,7 +27,7 @@ type ReviewedRequest = {
 };
 type GraduateAccount = { id?: string; user_id: string; full_name?: string | null; registration_number?: string | null };
 type GraduateNotification = { id: string; title: string; body: string; url: string | null };
-type TargetSubscription = StoredPushSubscription & { lang: string | null };
+type TargetSubscription = StoredPushSubscription & { lang: string | null; user_id?: string };
 type UserRow = { user_id: string | null };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -51,7 +51,7 @@ async function selectRows<T>(
   return (await response.json()) as T[];
 }
 
-type Built = { id?: string | null; title: string; body: string; lang: "fr" | "ar" };
+type Built = { id?: string | null; title: string; body: string; lang: "fr" | "ar"; url?: string };
 
 /** يرسل الإشعار لقائمة الأجهزة على دفعات ويحذف الأجهزة المنتهية؛ يعيد استجابة JSON جاهزة. */
 async function deliver(
@@ -92,7 +92,7 @@ async function deliver(
             title: built.title,
             body: built.body,
             lang: built.lang,
-            url: new URL("/site/index.html?graduate=1", origin).toString(),
+            url: new URL(built.url || "/site/index.html?graduate=1", origin).toString(),
           },
           vapid,
         );
@@ -131,7 +131,7 @@ async function subscriptionsForUsers(
 ): Promise<TargetSubscription[] | null> {
   if (!userIds.length) return [];
   const query = new URLSearchParams({
-    select: "id,endpoint,p256dh,auth,lang",
+    select: "id,user_id,endpoint,p256dh,auth,lang",
     user_id: `in.(${userIds.join(",")})`,
     promotion_id: `eq.${promotionId}`,
     is_active: "eq.true",
@@ -155,14 +155,59 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
         }
         const promotionId = String(body.promotion_id ?? "").trim();
         const requestId = String(body.request_id ?? "").trim();
-        const event = body.event === "submitted" ? "submitted" : "reviewed";
-        if (!UUID_RE.test(promotionId) || (requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId)) {
+        const batchId = String(body.batch_id ?? "").trim();
+        const matchId = String(body.match_id ?? "").trim();
+        const event = body.event === "submitted" ? "submitted" : body.event === "photos_ready" ? "photos_ready" : "reviewed";
+        if (!UUID_RE.test(promotionId) || (event === "photos_ready"
+          ? ((!!batchId === !!matchId) || (!!batchId && !UUID_RE.test(batchId)) || (!!matchId && !UUID_RE.test(matchId)))
+          : ((requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId)))) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
 
         const serviceKey = serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         if (!serviceKey) return json({ ok: false, error: "PUSH_SERVICE_UNAVAILABLE" }, 503);
         const headers = restHeaders(serviceKey);
+
+        if (event === "photos_ready") {
+          const targetsResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_graduation_photo_delivery_targets`, {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${auth.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ _promotion_id: promotionId, _batch_id: batchId || null, _match_id: matchId || null }),
+            cache: "no-store",
+          });
+          if (!targetsResponse.ok) return json({ ok: false, error: "PHOTO_DELIVERY_FORBIDDEN" }, 403);
+          const targets = (await targetsResponse.json()) as Array<{ user_id: string; photo_count: number }>;
+          const counts = new Map((targets || []).map((target) => [target.user_id, Number(target.photo_count || 0)]));
+          const recipientIds = [...counts.keys()].filter((id) => UUID_RE.test(id));
+          const subscriptions = await subscriptionsForUsers(recipientIds, promotionId, headers);
+          if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          const url = batchId
+            ? `/site/index.html?graduate=1&graduation-batch=${encodeURIComponent(batchId)}`
+            : `/site/index.html?graduate=1&graduation-review=${encodeURIComponent(matchId)}`;
+          return deliver(
+            request,
+            promotionId,
+            subscriptions,
+            headers,
+            (subscription, french) => {
+              const count = counts.get(subscription.user_id || "") || 1;
+              return {
+                id: batchId || matchId,
+                title: french ? "Vos photos de fin d’études sont prêtes" : "صور تخرجك جاهزة",
+                body: french
+                  ? `${count} photo(s) confirmée(s) sont disponibles dans votre espace diplômé.`
+                  : `تتوفر ${count} صورة/صور مؤكدة في مساحة الخريج.`,
+                lang: french ? "fr" : "ar",
+                url,
+              };
+            },
+            "graduation-photos-ready",
+          );
+        }
 
         /* ===== الخريج أرسل طلب اشتراك ← مسؤول المالية ===== */
         if (event === "submitted") {

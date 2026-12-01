@@ -16,6 +16,8 @@ import { Route as ApiPublicGraduateSignupRouteImport } from './routes/api/public
 import { Route as ApiPublicTenantTokenRouteImport } from './routes/api/public/tenant-token'
 import { Route as ApiPublicAdminCreateAdminRouteImport } from './routes/api/public/admin/create-admin'
 import { Route as ApiPublicAdminCreateHeadRouteImport } from './routes/api/public/admin/create-head'
+import { Route as ApiPublicGraduatePhotosAssetRouteImport } from './routes/api/public/graduate-photos/asset'
+import { Route as ApiPublicGraduatePhotosSignUploadRouteImport } from './routes/api/public/graduate-photos/sign-upload'
 import { Route as ApiPublicPromoManifestRouteImport } from './routes/api/public/promo/manifest'
 import { Route as ApiPublicPromoProvisionRouteImport } from './routes/api/public/promo/provision'
 import { Route as ApiPublicPromoPwaIconRouteImport } from './routes/api/public/promo/pwa-icon'
@@ -62,6 +64,18 @@ const ApiPublicAdminCreateHeadRoute =
     path: '/api/public/admin/create-head',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicGraduatePhotosAssetRoute =
+  ApiPublicGraduatePhotosAssetRouteImport.update({
+    id: '/api/public/graduate-photos/asset',
+    path: '/api/public/graduate-photos/asset',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicGraduatePhotosSignUploadRoute =
+  ApiPublicGraduatePhotosSignUploadRouteImport.update({
+    id: '/api/public/graduate-photos/sign-upload',
+    path: '/api/public/graduate-photos/sign-upload',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicPromoManifestRoute = ApiPublicPromoManifestRouteImport.update({
   id: '/api/public/promo/manifest',
   path: '/api/public/promo/manifest',
@@ -102,6 +116,8 @@ export interface FileRoutesByFullPath {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -117,6 +133,8 @@ export interface FileRoutesByTo {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -133,6 +151,8 @@ export interface FileRoutesById {
   '/api/public/tenant-token': typeof ApiPublicTenantTokenRoute
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
+  '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -150,6 +170,8 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -165,6 +187,8 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -180,6 +204,8 @@ export interface FileRouteTypes {
     | '/api/public/tenant-token'
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
+    | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -196,6 +222,8 @@ export interface RootRouteChildren {
   ApiPublicTenantTokenRoute: typeof ApiPublicTenantTokenRoute
   ApiPublicAdminCreateAdminRoute: typeof ApiPublicAdminCreateAdminRoute
   ApiPublicAdminCreateHeadRoute: typeof ApiPublicAdminCreateHeadRoute
+  ApiPublicGraduatePhotosAssetRoute: typeof ApiPublicGraduatePhotosAssetRoute
+  ApiPublicGraduatePhotosSignUploadRoute: typeof ApiPublicGraduatePhotosSignUploadRoute
   ApiPublicPromoManifestRoute: typeof ApiPublicPromoManifestRoute
   ApiPublicPromoProvisionRoute: typeof ApiPublicPromoProvisionRoute
   ApiPublicPromoPwaIconRoute: typeof ApiPublicPromoPwaIconRoute
@@ -255,6 +283,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAdminCreateHeadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/graduate-photos/asset': {
+      id: '/api/public/graduate-photos/asset'
+      path: '/api/public/graduate-photos/asset'
+      fullPath: '/api/public/graduate-photos/asset'
+      preLoaderRoute: typeof ApiPublicGraduatePhotosAssetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/graduate-photos/sign-upload': {
+      id: '/api/public/graduate-photos/sign-upload'
+      path: '/api/public/graduate-photos/sign-upload'
+      fullPath: '/api/public/graduate-photos/sign-upload'
+      preLoaderRoute: typeof ApiPublicGraduatePhotosSignUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/promo/manifest': {
       id: '/api/public/promo/manifest'
       path: '/api/public/promo/manifest'
@@ -309,6 +351,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicTenantTokenRoute: ApiPublicTenantTokenRoute,
   ApiPublicAdminCreateAdminRoute: ApiPublicAdminCreateAdminRoute,
   ApiPublicAdminCreateHeadRoute: ApiPublicAdminCreateHeadRoute,
+  ApiPublicGraduatePhotosAssetRoute: ApiPublicGraduatePhotosAssetRoute,
+  ApiPublicGraduatePhotosSignUploadRoute:
+    ApiPublicGraduatePhotosSignUploadRoute,
   ApiPublicPromoManifestRoute: ApiPublicPromoManifestRoute,
   ApiPublicPromoProvisionRoute: ApiPublicPromoProvisionRoute,
   ApiPublicPromoPwaIconRoute: ApiPublicPromoPwaIconRoute,
