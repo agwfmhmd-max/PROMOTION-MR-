@@ -96,6 +96,7 @@ export type PromotionRow = {
   id: string;
   number: number;
   slug: string;
+  single_specialty_enabled?: boolean | null;
   graduation_photos_enabled?: boolean | null;
   domain: string | null;
   domain_status: string | null;

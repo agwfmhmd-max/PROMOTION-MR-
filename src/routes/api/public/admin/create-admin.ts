@@ -52,6 +52,31 @@ export const Route = createFileRoute("/api/public/admin/create-admin")({
         const specialtyRows = specialtyRes.ok ? (await specialtyRes.json() as Array<{ id: string }>) : [];
         if (!specialtyRes.ok || specialtyRows.length !== 1) return json({ ok: false, error: "التخصص غير موجود ضمن الدفعة المحددة." }, 400);
 
+        const isCommitteeAdmin = promotion.single_specialty_enabled === true;
+        if (isCommitteeAdmin) {
+          const specialtiesRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/specialties?select=id&promotion_id=eq.${encodeURIComponent(promotionId)}&limit=2`,
+            { headers: adminHeaders },
+          );
+          const promotionSpecialties = specialtiesRes.ok
+            ? ((await specialtiesRes.json()) as Array<{ id: string }>)
+            : [];
+          if (
+            !specialtiesRes.ok ||
+            promotionSpecialties.length !== 1 ||
+            promotionSpecialties[0]?.id !== specialtyId
+          ) {
+            return json(
+              {
+                ok: false,
+                error:
+                  "إضافة مشرفي اللجنة التحضيرية متاحة فقط عندما تكون ميزة التخصص الواحد مفعّلة وتحتوي الدفعة تخصصاً واحداً.",
+              },
+              400,
+            );
+          }
+        }
+
         const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
           method: "POST", headers: adminHeaders,
           body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { full_name: fullName } }),
@@ -65,7 +90,7 @@ export const Route = createFileRoute("/api/public/admin/create-admin")({
 
         const inserted = await fetch(`${SUPABASE_URL}/rest/v1/admins`, {
           method: "POST", headers: { ...adminHeaders, Prefer: "return=representation" },
-          body: JSON.stringify({ user_id: user.id, email, full_name: fullName, phone, role: "dept_admin", is_active: isActive, is_platform: false, specialty_id: specialtyId, promotion_id: promotionId }),
+          body: JSON.stringify({ user_id: user.id, email, full_name: fullName, phone, role: "dept_admin", is_active: isActive, is_platform: false, specialty_id: specialtyId, promotion_id: promotionId, is_committee_admin: isCommitteeAdmin }),
         });
         if (!inserted.ok) {
           const detail = (await inserted.text().catch(() => "")).slice(0, 300);

@@ -1754,17 +1754,23 @@ const I18N = {
   msg_specialty_deleted:{ar:"تم حذف التخصص",fr:"Spécialité supprimée"},
   admins_title_count:{ar:"رؤساء التخصصات ({n})",fr:"Chefs de spécialité ({n})"},
   btn_add_admin:{ar:"+ إضافة رئيس تخصص",fr:"+ Ajouter un chef de spécialité"},
+  tab_committee_admins:{ar:"اللجنة التحضيرية",fr:"Comité préparatoire"},
+  committee_admins_title_count:{ar:"مشرفو اللجنة التحضيرية ({n})",fr:"Responsables du comité préparatoire ({n})"},
+  btn_add_committee_admin:{ar:"+ إضافة رئيس لجنة تحضيرية",fr:"+ Ajouter un responsable du comité préparatoire"},
   th_email:{ar:"البريد",fr:"E-mail"},
   th_role:{ar:"الصلاحية",fr:"Rôle"},
   th_status:{ar:"الحالة",fr:"Statut"},
   role_super:{ar:"رئيس الدفعة",fr:"Chef de promotion"},
   role_dept:{ar:"رئيس تخصص",fr:"Chef de spécialité"},
+  role_committee_admin:{ar:"مشرف لجنة تحضيرية",fr:"Responsable du comité préparatoire"},
   status_active:{ar:"نشط",fr:"Actif"},
   status_suspended:{ar:"موقوف",fr:"Suspendu"},
   no_admins:{ar:"لا يوجد مشرفون",fr:"Aucun administrateur"},
   admins_note:{ar:"عند الإضافة يتم إنشاء حساب دخول جديد. إذا كان تأكيد البريد مفعّلاً في إعدادات المصادقة فيجب تعطيله ليتمكن الرئيس من الدخول مباشرة.",fr:"L'ajout crée un nouveau compte de connexion. Si la confirmation d'e-mail est activée dans les paramètres d'authentification, désactivez-la pour permettre une connexion immédiate."},
+  committee_admins_note:{ar:"يمكن لرئيس الدفعة إضافة عدة مشرفين للجنة التحضيرية في الدفعة ذات التخصص الواحد. يحصل كل حساب على صلاحيات مشرف التخصص القائمة لهذا التخصص فقط؛ ولا يحصل على صلاحية رئيس الدفعة أو المشرف العام.",fr:"Le chef de promotion peut ajouter plusieurs responsables du comité préparatoire pour une promotion à spécialité unique. Chaque compte conserve les droits existants d’administrateur de cette spécialité uniquement, sans les droits du chef de promotion ni de l’administrateur général."},
   admin_modal_edit_title:{ar:"تعديل مشرف",fr:"Modifier l'administrateur"},
   admin_modal_add_title:{ar:"إضافة رئيس تخصص",fr:"Ajouter un chef de spécialité"},
+  committee_admin_modal_add_title:{ar:"إضافة رئيس لجنة تحضيرية كمشرف",fr:"Ajouter un responsable du comité préparatoire"},
   field_email_required:{ar:"البريد الإلكتروني *",fr:"Adresse e-mail *"},
   field_password_required:{ar:"كلمة المرور *",fr:"Mot de passe *"},
   field_password_hint:{ar:"6 أحرف على الأقل",fr:"6 caractères minimum"},
@@ -3378,7 +3384,8 @@ function tabsForRole() {
   list.push({ k: "students", n: t("nav_students") });
   if (isSuper()) {
     list.push({ k: "stats", n: t("nav_stats") });
-    if (!singleSpecialtyOn()) list.push({ k: "specialties", n: t("tab_specialties") }, { k: "admins", n: t("nav_admins") });
+    if (!singleSpecialtyOn()) list.push({ k: "specialties", n: t("tab_specialties") });
+    list.push({ k: "admins", n: t(singleSpecialtyOn() ? "tab_committee_admins" : "nav_admins") });
     list.push({ k: "cards", n: t("nav_cards") }, { k: "notifs", n: t("nav_notifs") }, { k: "settings", n: t("nav_settings") });
   } else if (isDeptAdmin()) list.push({ k: "dept-settings", n: t("nav_settings") });
   list.push({ k: "exports", n: t("nav_exports") });
@@ -3924,10 +3931,12 @@ async function deleteSpec(id) {
 
 /* ------------------------- 15. DEPARTMENT ADMINS ------------------------- */
 function renderAdminsTab(panel) {
+  const committeeMode = singleSpecialtyOn();
+  const deptAdmins = state.admins.filter(a => a.role === "dept_admin");
   panel.innerHTML = `
     <div class="panel-head">
-      <h2>${t("admins_title_count", { n: state.admins.filter(a => a.role === "dept_admin").length })}</h2>
-      <button class="btn btn-primary btn-sm" id="addAdmin">${t("btn_add_admin")}</button>
+      <h2>${t(committeeMode ? "committee_admins_title_count" : "admins_title_count", { n: deptAdmins.length })}</h2>
+      <button class="btn btn-primary btn-sm" id="addAdmin">${t(committeeMode ? "btn_add_committee_admin" : "btn_add_admin")}</button>
     </div>
     <div class="table-wrap"><table>
       <thead><tr><th>${t("th_name")}</th><th>${t("th_email")}</th><th>${t("th_phone")}</th><th>${t("th_role")}</th><th>${t("th_specialty")}</th><th>${t("th_status")}</th><th>${t("th_actions")}</th></tr></thead>
@@ -3936,7 +3945,7 @@ function renderAdminsTab(panel) {
           <td><b>${esc(adminName(a))}</b></td>
           <td dir="ltr">${esc(a.email)}</td>
           <td dir="ltr">${esc(a.phone || "—")}</td>
-          <td><span class="tag ${a.role === "super_admin" ? "tag-A" : "tag-B"}">${a.role === "super_admin" ? t("role_super") : t("role_dept")}</span></td>
+          <td><span class="tag ${a.role === "super_admin" ? "tag-A" : "tag-B"}">${a.role === "super_admin" ? t("role_super") : a.is_committee_admin ? t("role_committee_admin") : t("role_dept")}</span></td>
           <td>${esc(a.specialty_id ? specName(a.specialty_id) : "—")}</td>
           <td>${a.is_active ? t("status_active") : t("status_suspended")}</td>
           <td><div class="row" style="gap:6px">
@@ -3945,7 +3954,7 @@ function renderAdminsTab(panel) {
           </div></td>
         </tr>`).join("") : `<tr><td colspan="7" class="empty">${t("no_admins")}</td></tr>`}</tbody>
     </table></div>
-    <p class="muted" style="font-size:12px;margin-top:12px">${t("admins_note")}</p>`;
+    <p class="muted" style="font-size:12px;margin-top:12px">${t("admins_note")}${committeeMode ? `<br>${t("committee_admins_note")}` : ""}</p>`;
 
   $("#addAdmin").onclick = () => adminModal(null);
   $$("[data-edit]").forEach(b => b.onclick = () => adminModal(state.admins.find(a => a.id === b.dataset.edit)));
@@ -3956,7 +3965,7 @@ function adminModal(admin) {
   const isEdit = !!admin;
   const m = openModal(`
     <div class="modal">
-      <div class="modal-head"><h3>${isEdit ? t("admin_modal_edit_title") : t("admin_modal_add_title")}</h3></div>
+      <div class="modal-head"><h3>${isEdit ? t("admin_modal_edit_title") : t(singleSpecialtyOn() ? "committee_admin_modal_add_title" : "admin_modal_add_title")}</h3></div>
       <form class="modal-body" id="adForm">
         <div class="field"><label>${t("field_full_name_required")}</label><input name="full_name" required value="${esc(admin?.full_name || "")}" /></div>
         <div class="grid-2">
