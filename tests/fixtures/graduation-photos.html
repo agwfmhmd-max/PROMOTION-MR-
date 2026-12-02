@@ -21,7 +21,7 @@
         mode, promotionId, batchId, accountId, userId, photoId, matchId,
         enabled, createCalls: [], signCalls: [], reserveCalls: [], cloudinaryCalls: [],
         recordCalls: [], finalizeCalls: [], rpcCalls: [], apiCalls: [], reviewCalls: [],
-        notifications: [], tracks: [], managerAllowed: true, enrolled: false,
+        notifications: [], tracks: [], managerAllowed: mode !== 'platform' && mode !== 'dept-admin', enrolled: false,
         batch: null, failFirstRecord: true, reviewDone: false, toggleCalls: [],
       };
       const session = { access_token: 'offline-test-token', user: { id: userId } };
@@ -186,6 +186,11 @@
           await new Promise((resolve) => setTimeout(resolve, 250));
           assert(!document.querySelector('#graduateGraduationPhotosCard'), 'disabled_hides_graduate_album');
           assert(!document.querySelector('#graduationPhotoManagerCard'), 'disabled_hides_manager_upload');
+        } else if (mock.mode === 'dept-admin') {
+          const graduateShown = await waitFor(() => document.querySelector('#graduateGraduationPhotosCard'));
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          assert(graduateShown, 'enabled_album_remains_visible_to_graduate');
+          assert(!document.querySelector('#graduationPhotoManagerCard'), 'dept_admin_cannot_manage_album_upload_or_reviews');
         } else if (mock.mode === 'platform') {
           const shown = await waitFor(() => document.querySelector('#graduationPhotoPlatformCard'));
           assert(shown, 'platform_toggle_visible_when_platform_rpc_returns_allowed_rows');
@@ -194,14 +199,15 @@
             const checkbox = document.querySelector('#graduationPhotoEnabled');
             checkbox.checked = true;
             document.querySelector('#graduationPhotoSaveFeature').click();
-            await waitFor(() => mock.toggleCalls.length === 1 && document.querySelector('#graduationPhotoManagerCard'));
+            await waitFor(() => mock.toggleCalls.length === 1 && mock.enabled);
             assert(mock.toggleCalls.length === 1 && mock.toggleCalls[0]._promotion_id === mock.promotionId && mock.toggleCalls[0]._enabled === true, 'platform_toggle_targets_selected_promotion');
-            assert(document.querySelector('#graduationPhotoManagerCard') && mock.enabled, 'enabling_feature_mounts_manager_controls');
+            assert(!document.querySelector('#graduationPhotoManagerCard') && mock.enabled, 'platform_admin_does_not_gain_batch_head_upload_rights');
             assert(select.value === mock.promotionId, 'toggle_selects_explicit_promotion');
           }
         } else {
           const mounted = await waitFor(() => document.querySelector('#graduateGraduationPhotosCard') && document.querySelector('#graduationPhotoManagerCard'));
           assert(mounted, 'enabled_feature_mounts_graduate_and_manager_cards');
+          assert(document.querySelector('#adminStack')?.firstElementChild?.id === 'graduationPhotoManagerCard', 'manager_upload_and_review_card_is_first_in_admin_stack');
           if (mounted) {
             document.querySelector('[data-face-enroll]').click();
             await waitFor(() => document.querySelector('#graduationCameraStart'));

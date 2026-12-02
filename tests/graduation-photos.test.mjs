@@ -12,10 +12,12 @@ const execFileAsync = promisify(execFile);
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const chromium = process.env.CHROMIUM_BIN || "/usr/bin/chromium";
 const fixturePath = resolve(root, "tests/fixtures/graduation-photos.html");
+const entryFixturePath = resolve(root, "tests/fixtures/graduation-photo-entry.html");
 const scriptPath = resolve(root, "public/site/graduation-photos.js");
 const sqlPath = resolve(root, "supabase/migrations/20261130080000_graduation_photo_matching.sql");
 const adminRoutePath = resolve(root, "src/routes/api/public/admin/create-admin.ts");
 const adminUiPath = resolve(root, "public/site/index.html");
+const graduateFeaturesPath = resolve(root, "public/site/graduate-features.js");
 const committeeMigrationPath = resolve(
   root,
   "supabase/migrations/20261201230000_committee_admins_single_specialty.sql",
@@ -25,9 +27,13 @@ const server = createServer((request, response) => {
   const file =
     pathname === "/tests/fixtures/graduation-photos.html"
       ? fixturePath
-      : pathname === "/site/graduation-photos.js"
-        ? scriptPath
-        : null;
+      : pathname === "/tests/fixtures/graduation-photo-entry.html"
+        ? entryFixturePath
+        : pathname === "/site/graduation-photos.js"
+          ? scriptPath
+          : pathname === "/site/graduate-features.js"
+            ? graduateFeaturesPath
+            : null;
   if (!file) {
     response.writeHead(404);
     response.end("not found");
@@ -50,7 +56,7 @@ after(async () => {
   await new Promise((resolveClose) => server.close(resolveClose));
 });
 
-async function runBrowser(mode) {
+async function runBrowser(mode, fixture = "/tests/fixtures/graduation-photos.html") {
   const userDataDir = mkdtempSync(join(tmpdir(), "promo-graduation-chromium-"));
   try {
     const { stdout: html } = await execFileAsync(
@@ -66,7 +72,7 @@ async function runBrowser(mode) {
         `--user-data-dir=${userDataDir}`,
         "--virtual-time-budget=70000",
         "--dump-dom",
-        `${baseUrl}/tests/fixtures/graduation-photos.html?mode=${encodeURIComponent(mode)}`,
+        `${baseUrl}${fixture}?mode=${encodeURIComponent(mode)}`,
       ],
       {
         encoding: "utf8",
@@ -104,17 +110,33 @@ test("browser: disabled feature hides graduate album and manager upload controls
   assert.equal(result.checks.disabled_hides_manager_upload, true);
 });
 
-test("browser: platform toggle changes only the explicitly selected promotion and mounts controls after enable", async () => {
+test("browser: platform toggle changes only the selected promotion without granting batch-head upload rights", async () => {
   const result = await runBrowser("platform");
   assert.equal(result.ok, true, JSON.stringify(result, null, 2));
   assert.equal(result.checks.platform_toggle_targets_selected_promotion, true);
-  assert.equal(result.checks.enabling_feature_mounts_manager_controls, true);
+  assert.equal(result.checks.platform_admin_does_not_gain_batch_head_upload_rights, true);
+});
+
+test("browser: enabled album does not grant upload or review permissions to dept admins", async () => {
+  const result = await runBrowser("dept-admin");
+  assert.equal(result.ok, true, JSON.stringify(result, null, 2));
+  assert.equal(result.checks.enabled_album_remains_visible_to_graduate, true);
+  assert.equal(result.checks.dept_admin_cannot_manage_album_upload_or_reviews, true);
+});
+
+test("browser: direct album admin entry opens the dedicated role-specific page", async () => {
+  for (const mode of ["head-enabled", "head-disabled", "platform", "dept-admin"]) {
+    const result = await runBrowser(mode, "/tests/fixtures/graduation-photo-entry.html");
+    assert.equal(result.ok, true, JSON.stringify(result, null, 2));
+  }
 });
 
 test("SQL/API guardrails: consent, promotion enablement, batch cap, review-before-delivery and committee scope", () => {
   const sql = readFileSync(sqlPath, "utf8");
   const adminRoute = readFileSync(adminRoutePath, "utf8");
   const adminUi = readFileSync(adminUiPath, "utf8");
+  const graduateFeatures = readFileSync(graduateFeaturesPath, "utf8");
+  const script = readFileSync(scriptPath, "utf8");
   const committeeMigration = readFileSync(committeeMigrationPath, "utf8");
   assert.match(sql, /graduation_photos_enabled boolean not null default false/);
   assert.match(sql, /if not public\.is_platform_admin\(\) then raise exception 'FORBIDDEN'/);
@@ -137,6 +159,18 @@ test("SQL/API guardrails: consent, promotion enablement, batch cap, review-befor
     /list\.push\(\{ k: "admins", n: t\(singleSpecialtyOn\(\) \? "tab_committee_admins" : "nav_admins"\) \}\);/,
   );
   assert.match(adminUi, /committee_admins_note:/);
+  assert.match(graduateFeatures, /graduationPhotoAdminEntryButton/);
+  assert.match(graduateFeatures, /openGraduationPhotoAdmin\(bridge\)/);
+  assert.match(
+    graduateFeatures,
+    /const isPlatformAdmin = bridge\.state\?\.me\?\.is_platform === true/,
+  );
+  assert.match(graduateFeatures, /_role: 'super_admin'/);
+  assert.match(
+    script,
+    /if \(canManage !== true \|\| !stack\.isConnected \|\| !enabled\(bridge\)\) return/,
+  );
+  assert.match(script, /stack\.prepend\(card\)/);
   assert.match(committeeMigration, /where role = 'dept_admin' and is_committee_admin = false/);
   assert.match(committeeMigration, /COMMITTEE_ADMIN_SINGLE_SPECIALTY_REQUIRED/);
   assert.match(committeeMigration, /auth\.role\(\) is distinct from 'service_role'/);

@@ -369,7 +369,7 @@
       <div class="graduate-actions"><button type="button" class="btn btn-primary btn-sm" id="graduationPhotoUpload">${tr(bridge, 'بدء رفع الدفعة', 'Démarrer le téléversement')}</button><button type="button" class="btn btn-ghost btn-sm" id="graduationPhotoRetry" hidden>${tr(bridge, 'إعادة محاولة الصور الفاشلة', 'Réessayer les photos échouées')}</button></div>
       <div class="graduation-progress" aria-hidden="true"><span id="graduationPhotoOverallProgress" style="width:0%"></span></div><p id="graduationPhotoUploadStatus" class="graduation-status-line" aria-live="polite"></p>
       <div id="graduationPhotoUploadRows" class="graduation-upload-list"></div><hr><h4>${tr(bridge, 'الدفعات الأخيرة', 'Lots récents')}</h4><div data-batch-list class="graduation-batch-list"></div><hr><h4>${tr(bridge, 'مراجعة المطابقات غير المؤكدة', 'Vérification des correspondances incertaines')}</h4><div data-review-list class="graduation-review-list"></div>`;
-    stack.appendChild(card);
+    stack.prepend(card);
     const filesInput = card.querySelector('#graduationPhotoFiles');
     const uploadButton = card.querySelector('#graduationPhotoUpload');
     const retryButton = card.querySelector('#graduationPhotoRetry');

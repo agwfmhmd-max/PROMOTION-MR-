@@ -54,6 +54,7 @@
 
   const FR = new Map(Object.entries({
     'مساحة الخريج':'Espace diplômé','إدارة العضويات':'Gestion des adhésions','لوحة مسؤول الدفعة':'Administration de la promotion','إدارة العضوية والفعاليات':'Administration des adhésions et événements',
+    'ألبوم التخرج':'Album de fin d’études','إدارة ألبوم الصور':'Gérer l’album photo','إدارة ألبوم صور التخرج':'Gestion de l’album photo de fin d’études','المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.':'Seul l’administrateur général peut activer l’album pour une promotion précise. Cette page ne confère pas les droits du président de promotion.','ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.':'Téléversez les photos de la promotion, jusqu’à 500 par lot, puis vérifiez les correspondances incertaines avant confirmation.','ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.':'L’album n’est pas encore activé pour cette promotion. L’administrateur général peut l’activer depuis cette page ; vous ne disposez pas de ce droit.',
     'أنشئ حسابًا مرتبطًا بهذه الدفعة أو سجّل الدخول لمتابعة اشتراكك وذكرياتك وبطاقاتك.':'Créez un compte lié à cette promotion ou connectez-vous pour suivre votre adhésion, vos souvenirs et vos cartes.',
     'دخول':'Connexion','إنشاء حساب':'Créer un compte','الاسم الكامل':'Nom complet','البريد الإلكتروني':'Adresse e-mail','كلمة المرور':'Mot de passe','متابعة':'Continuer','إلغاء':'Annuler','تأكيد كلمة المرور الجديدة':'Confirmez le nouveau mot de passe','تسجيل الدخول':'Connexion','تحقق من رقم التسجيل قبل متابعة إنشاء الحساب.':'Vérifiez votre numéro d’inscription avant de créer le compte.','أكمل رقم الهاتف واسمي شهادة التكريم والوشاح (2–160 حرفًا) قبل المتابعة.':'Renseignez le téléphone et les noms du certificat et de l’écharpe (2 à 160 caractères).','تأكيد كلمة المرور غير مطابق.':'La confirmation du mot de passe ne correspond pas.','أكمل رقم الهاتف واسمي شهادة التكريم والوشاح قبل إنشاء الحساب.':'Renseignez le téléphone et les noms du certificat et de l’écharpe avant de créer le compte.','تم إنشاء الحساب لكن تعذر حفظ بيانات الخريج تلقائيًا؛ أكملها في نموذج ملفك قبل الدفع.':'Compte créé, mais les informations du diplômé n’ont pas pu être enregistrées automatiquement. Complétez votre profil avant le paiement.',
     'أدخل الاسم الكامل والبريد وكلمة مرور من 6 أحرف على الأقل عند إنشاء الحساب.':'Saisissez votre nom complet, votre e-mail et un mot de passe d’au moins 6 caractères pour créer un compte.','ستُستخرج بيانات الاسم والتخصص من قائمة خريجي الدفعة بعد إدخال رقم التسجيل.':'Votre nom et votre spécialité seront extraits de la liste des diplômés après la saisie du numéro d’inscription.',
@@ -697,11 +698,35 @@
     else notify(bridge, `${outcome} تعذّر إرسال إشعار Push، لكن الإشعار محفوظ في مساحة الخريج.`, 'info');
     root.remove(); openGraduateAdmin(bridge);
   }
+  async function openGraduationPhotoAdmin(bridge) {
+    const signedIn = await session(bridge);
+    if (!signedIn) return notify(bridge, 'يجب تسجيل الدخول بحساب مسؤول الدفعة.', 'err');
+    const isPlatformAdmin = bridge.state?.me?.is_platform === true;
+    let isHead = false;
+    if (!isPlatformAdmin) {
+      const { data, error } = await bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' });
+      if (error) return notify(bridge, error.message, 'err');
+      isHead = data === true;
+    }
+    if (!isPlatformAdmin && !isHead) return notify(bridge, 'لا تملك صلاحية إدارة ألبوم هذه الدفعة.', 'err');
+    const photosEnabled = bridge.state?.promo?.graduation_photos_enabled === true;
+    const note = isPlatformAdmin
+      ? 'المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.'
+      : photosEnabled
+        ? 'ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.'
+        : 'ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.';
+    const showControls = isPlatformAdmin || photosEnabled;
+    const root = modal(bridge, `<div class="modal-head"><h3>إدارة ألبوم صور التخرج</h3><button class="icon-btn" aria-label="إغلاق" data-close>×</button></div><div class="modal-body graduate-content"><section class="graduate-admin-hero"><h4>${isPlatformAdmin ? 'إدارة ألبوم الصور' : 'ألبوم التخرج'}</h4><p>${note}</p></section>${showControls ? '<div class="graduate-admin-stack" id="graduationPhotoAdminStack"></div>' : `<section class="graduate-card graduation-photo-card"><h4>ألبوم التخرج</h4><p class="graduate-muted">${note}</p></section>`}</div>`);
+    root.id = 'graduationPhotoAdminPage';
+    return root;
+  }
   function addEntry(bridge) {
     if (document.getElementById('graduateEntryButton')) return;
     const header = document.querySelector('header .topbar') || document.querySelector('header'); if (!header) return;
     const button = document.createElement('a'); button.id='graduateEntryButton'; button.className='btn btn-ghost btn-sm graduate-entry'; button.textContent=isFrench(bridge)?'Espace diplômé':'مساحة الخريج'; button.href=graduateUrl().toString(); button.setAttribute('aria-label',isFrench(bridge)?'Accéder à l’espace diplômé':'الانتقال مباشرة إلى مساحة الخريج'); button.addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); history.pushState(history.state, '', button.href); openGraduateSpace(bridge); });
     const anchor = document.getElementById('btnLoginText'); anchor?.parentNode?.insertBefore(button, anchor); if (!anchor) header.appendChild(button);
+    const photoButton = document.createElement('button'); photoButton.id='graduationPhotoAdminEntryButton'; photoButton.type='button'; photoButton.className='btn btn-ghost btn-sm graduate-entry'; photoButton.textContent=isFrench(bridge)?'Album de fin d’études':'ألبوم التخرج'; photoButton.hidden=true; photoButton.setAttribute('aria-label',isFrench(bridge)?'Gérer l’album photo de fin d’études':'إدارة ألبوم صور التخرج'); photoButton.addEventListener('click', () => openGraduationPhotoAdmin(bridge).catch((error) => notify(bridge, error.message, 'err')));
+    anchor?.parentNode?.insertBefore(photoButton, anchor); if (!anchor) header.appendChild(photoButton);
     let currentAdminKind = 'head';
     const labelAdminKind = kind => isFrench(bridge) ? (kind === 'finance' ? 'Demandes financières' : kind === 'night' ? 'Gérer la soirée et scanner les cartes' : 'Gérer la soirée et la promotion') : (kind === 'finance' ? 'طلبات المالية' : kind === 'night' ? 'إدارة الحفل الليلي والبطاقات' : 'إدارة الحفل الليلي والدفعة');
     let adminButtonLabel = labelAdminKind(currentAdminKind);
@@ -725,11 +750,14 @@
         adminButtonLabel = labelAdminKind(currentAdminKind);
         adminButton.textContent = adminButtonLabel;
         adminButton.hidden = !permitted;
+        photoButton.hidden = !platformAdmin && !(isHead && !head.error);
+        photoButton.textContent = isFrench(bridge) ? (platformAdmin ? 'Gérer l’album photo' : 'Album de fin d’études') : (platformAdmin ? 'إدارة ألبوم الصور' : 'ألبوم التخرج');
+        photoButton.setAttribute('aria-label', isFrench(bridge) ? 'Gérer l’album photo de fin d’études' : 'إدارة ألبوم صور التخرج');
         if (head.error || finance.error || night.error) adminButton.hidden = true;
-      } catch (_) { adminButton.hidden = true; }
+      } catch (_) { adminButton.hidden = true; photoButton.hidden = true; }
     };
     sync();
-    const syncLanguage=()=>{ button.textContent=isFrench(bridge)?'Espace diplômé':'مساحة الخريج'; button.setAttribute('aria-label',isFrench(bridge)?'Accéder à l’espace diplômé':'الانتقال مباشرة إلى مساحة الخريج'); adminButtonLabel=labelAdminKind(currentAdminKind); adminButton.textContent=adminButtonLabel; adminButton.setAttribute('aria-label',isFrench(bridge)?'Gérer les fonctions autorisées de la promotion':'لوحة رئيس الدفعة'); document.querySelectorAll('.graduate-modal').forEach((node)=>translateElement(bridge,node)); };
+    const syncLanguage=()=>{ button.textContent=isFrench(bridge)?'Espace diplômé':'مساحة الخريج'; button.setAttribute('aria-label',isFrench(bridge)?'Accéder à l’espace diplômé':'الانتقال مباشرة إلى مساحة الخريج'); photoButton.textContent=isFrench(bridge)?(bridge.state?.me?.is_platform===true?'Gérer l’album photo':'Album de fin d’études'):(bridge.state?.me?.is_platform===true?'إدارة ألبوم الصور':'ألبوم التخرج'); photoButton.setAttribute('aria-label',isFrench(bridge)?'Gérer l’album photo de fin d’études':'إدارة ألبوم صور التخرج'); adminButtonLabel=labelAdminKind(currentAdminKind); adminButton.textContent=adminButtonLabel; adminButton.setAttribute('aria-label',isFrench(bridge)?'Gérer les fonctions autorisées de la promotion':'لوحة رئيس الدفعة'); document.querySelectorAll('.graduate-modal').forEach((node)=>translateElement(bridge,node)); };
     new MutationObserver(syncLanguage).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
     bridge.db.auth.onAuthStateChange((event) => { if(event==='PASSWORD_RECOVERY'){passwordRecoveryActive=true;setTimeout(()=>passwordRecoveryModal(bridge),0);} setTimeout(sync, 0); });
     const syncRoute = () => {
