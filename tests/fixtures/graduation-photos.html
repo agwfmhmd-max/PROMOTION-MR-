@@ -21,7 +21,7 @@
         mode, promotionId, batchId, accountId, userId, photoId, matchId,
         enabled, createCalls: [], signCalls: [], reserveCalls: [], cloudinaryCalls: [],
         recordCalls: [], finalizeCalls: [], rpcCalls: [], apiCalls: [], reviewCalls: [],
-        notifications: [], tracks: [], managerAllowed: mode !== 'platform' && mode !== 'dept-admin', enrolled: false,
+        notifications: [], tracks: [], realtimeCallbacks: [], publishedPhotos: [], photoQueries: 0, managerAllowed: mode !== 'platform' && mode !== 'dept-admin', enrolled: false,
         batch: null, failFirstRecord: true, reviewDone: false, toggleCalls: [],
       };
       const session = { access_token: 'offline-test-token', user: { id: userId } };
@@ -40,7 +40,7 @@
         if (name === 'get_my_graduation_face_profile') {
           return noError({ enabled: mock.enabled, enrolled: mock.enrolled, consented_at: mock.enrolled ? '2026-12-01T00:00:00.000Z' : null, matches: 0 });
         }
-        if (name === 'get_my_graduation_photos') return noError([]);
+        if (name === 'get_my_graduation_photos') { mock.photoQueries += 1; return noError(mock.publishedPhotos.slice()); }
         if (name === 'save_my_graduation_face_profile') {
           if (args._consent_version !== 'graduation-face-consent-v1' || args._descriptor?.length !== 128) return { data: null, error: new Error('INVALID_CONSENT_OR_DESCRIPTOR') };
           mock.enrolled = true;
@@ -81,6 +81,10 @@
         if (name === 'finalize_graduation_photo_batch') {
           mock.finalizeCalls.push(args);
           if (mock.batch) mock.batch.status = mock.batch.uploaded >= mock.batch.expected ? 'complete' : 'partial';
+          if (mock.batch?.status === 'complete') {
+            mock.publishedPhotos = [{ photo_id: photoId, public_id: `graduation_photos/${promotionId}/${batchId}/77777777-7777-4777-8777-777777777777`, format: 'jpg', version: 9, created_at: '2026-12-04T00:00:00.000Z' }];
+            mock.realtimeCallbacks.forEach((callback) => callback({ new: { user_id: userId, url: `?graduate=1&graduation-batch=${batchId}` } }));
+          }
           return noError({ ok: true, batch_id: batchId, uploaded: mock.batch?.uploaded || 0, expected: mock.batch?.expected || 0, failed: Math.max(0, (mock.batch?.expected || 0) - (mock.batch?.uploaded || 0)), confirmed_photos: mock.batch?.uploaded || 0, review_matches: 1, notified_users: 1, status: mock.batch?.status || 'partial' });
         }
         if (name === 'review_graduation_photo_match') {
@@ -103,6 +107,14 @@
           auth: { async getSession() { return noError({ session }); }, onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; } },
           from() { return Object.create(query); },
           rpc: rpcHandler,
+          channel() {
+            const channel = {
+              on(_event, _filter, callback) { mock.realtimeCallbacks.push(callback); return channel; },
+              subscribe(callback) { callback?.('SUBSCRIBED'); return channel; },
+            };
+            return channel;
+          },
+          removeChannel() {},
         },
         openModal(html) {
           const host = document.createElement('div'); host.className = 'test-modal-host'; host.innerHTML = html;
@@ -209,6 +221,8 @@
           assert(mounted, 'enabled_feature_mounts_graduate_and_manager_cards');
           assert(document.querySelector('#adminStack')?.firstElementChild?.id === 'graduationPhotoManagerCard', 'manager_upload_and_review_card_is_first_in_admin_stack');
           if (mounted) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            assert(document.querySelectorAll('#graduateGraduationPhotosCard').length === 1, 'graduate_album_card_mounts_only_once');
             document.querySelector('[data-face-enroll]').click();
             await waitFor(() => document.querySelector('#graduationCameraStart'));
             const cameraStart = document.querySelector('#graduationCameraStart');
@@ -230,6 +244,8 @@
             document.querySelector('#graduationFaceCapture').click();
             await waitFor(() => mock.enrolled && !document.querySelector('.graduation-face-dialog'));
             assert(mock.enrolled && mock.rpcCalls.some((call) => call.name === 'save_my_graduation_face_profile' && call.args._consent_version === 'graduation-face-consent-v1'), 'consented_128_value_face_template_saved');
+            await waitFor(() => document.querySelector('#graduateFaceProfileStatus')?.textContent.includes('قالب وجهك محفوظ'));
+            assert(!document.querySelector('[data-face-delete]') && !document.querySelector('#graduateGraduationPhotosCard')?.textContent.includes('حذف القالب'), 'destructive_face_template_button_removed');
 
             const input = document.querySelector('#graduationPhotoFiles');
             const tooMany = Array.from({ length: 501 }, (_, index) => mock.makeFile(`photo-${index}.jpg`));
@@ -249,6 +265,9 @@
             assert(completed && mock.createCalls.length === 1, 'resume_uses_existing_batch_instead_of_creating_new_one');
             assert(mock.signCalls.length === 2 && mock.signCalls[0].asset_id === mock.signCalls[1].asset_id && mock.signCalls[0].asset_id === firstAssetId && mock.reserveCalls[1]?.duplicate === true, 'same_original_file_reuses_idempotent_upload_ticket');
             assert(mock.cloudinaryCalls.length === 2 && mock.recordCalls.length === 2 && mock.finalizeCalls.length === 2, 'cloudinary_upload_record_retry_and_finalization_exercised');
+            const galleryVisible = await waitFor(() => document.querySelector(`.graduation-gallery-item[data-photo-id="${mock.photoId}"] img`));
+            const galleryImage = document.querySelector(`.graduation-gallery-item[data-photo-id="${mock.photoId}"] img`);
+            assert(galleryVisible && galleryImage?.src === 'https://offline.invalid/signed-photo' && mock.photoQueries > 1, 'published_confirmed_photo_appears_automatically_without_manual_reload');
             const reviewReady = await waitFor(() => document.querySelector('[data-review-confirm]'));
             assert(reviewReady, 'review_queue_shown_for_completed_batch');
             if (reviewReady) {
@@ -259,7 +278,7 @@
           }
         }
       } catch (error) { results.errors.push(String(error?.stack || error)); }
-      results.debug = { cameraOpens: mock.cameraOpens || 0, enrolled: mock.enrolled, tracks: mock.tracks.map((track) => typeof track === 'string' ? track : track.readyState), saveCalls: mock.rpcCalls.filter((call) => call.name === 'save_my_graduation_face_profile').length, notifications: mock.notifications.map((item) => item.message), faceStatus: document.querySelector('#graduationFaceStatus')?.textContent || '' };
+      results.debug = { cameraOpens: mock.cameraOpens || 0, enrolled: mock.enrolled, photoQueries: mock.photoQueries, publishedPhotos: mock.publishedPhotos.length, realtimeCallbacks: mock.realtimeCallbacks.length, galleryHtml: document.querySelector('#graduateGraduationGallery')?.innerHTML || '', apiCalls: mock.apiCalls.map((call) => call.path), tracks: mock.tracks.map((track) => typeof track === 'string' ? track : track.readyState), saveCalls: mock.rpcCalls.filter((call) => call.name === 'save_my_graduation_face_profile').length, notifications: mock.notifications.map((item) => item.message), faceStatus: document.querySelector('#graduationFaceStatus')?.textContent || '' };
       results.ok = results.errors.length === 0 && Object.values(results.checks).every(Boolean);
       document.getElementById('test-results').textContent = btoa(unescape(encodeURIComponent(JSON.stringify(results))));
     })();

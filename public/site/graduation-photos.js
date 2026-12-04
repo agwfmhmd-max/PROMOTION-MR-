@@ -7,6 +7,8 @@
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   let modelsPromise = null;
   let activeCameraDialog = null;
+  const graduateMountPromises = new WeakMap();
+  const GALLERY_REFRESH_INTERVAL_MS = 15000;
 
   const tr = (bridge, ar, fr) => String(bridge?.lang || bridge?.state?.lang || document.documentElement.lang || '').toLowerCase().startsWith('fr') ? fr : ar;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,6 +45,112 @@
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `HTTP_${response.status}`);
     return result;
+  }
+
+  function renderGraduateGallery(bridge, list, photos) {
+    if (!list) return;
+    const rows = Array.isArray(photos) ? photos : [];
+    const signature = rows.map((photo) => String(photo?.photo_id || '')).join('|');
+    if (list.dataset.photoLoaded === 'true' && list.dataset.photoSignature === signature) return;
+    list.dataset.photoSignature = signature;
+    list.dataset.photoLoaded = 'true';
+    list.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement('p');
+      empty.className = 'graduate-muted';
+      empty.textContent = tr(bridge,
+        'لا توجد صور منشورة مؤكدة لك بعد. تظهر الصور بعد اكتمال الدفعة واعتماد المطابقة؛ المطابقات غير المؤكدة تنتظر المراجعة. إذا سُجل قالبك بعد معالجة دفعة منشورة، اطلب من مسؤول الألبوم إعادة فحص صورها.',
+        'Aucune photo publiée et confirmée pour le moment. Les photos apparaissent après la fin du lot et la confirmation de la correspondance ; les correspondances incertaines restent en attente de vérification. Si votre modèle a été enregistré après le traitement d’un lot publié, demandez au responsable de l’album de réexaminer ses photos.');
+      list.appendChild(empty);
+      return;
+    }
+    let cursor = 0;
+    const gallery = document.createElement('div'); gallery.className = 'graduation-gallery'; list.appendChild(gallery);
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'btn btn-ghost btn-sm';
+    const loadPage = async () => {
+      if (more.disabled || !list.isConnected || list.dataset.photoSignature !== signature) return;
+      more.disabled = true;
+      const page = rows.slice(cursor, cursor + 24); cursor += page.length;
+      const entries = await Promise.all(page.map(async (photo) => {
+        try {
+          const asset = await apiPost(bridge, '/api/public/graduate-photos/asset', { promotion_id: bridge.tenant.id, photo_id: photo.photo_id });
+          return { photo, url: asset.url };
+        } catch (_) { return { photo, url: '' }; }
+      }));
+      if (!list.isConnected || list.dataset.photoSignature !== signature) return;
+      for (const { photo, url } of entries) {
+        const item = document.createElement('article'); item.className = 'graduation-gallery-item'; item.dataset.photoId = String(photo.photo_id || '');
+        if (!url) {
+          const failed = document.createElement('p'); failed.className = 'graduate-muted';
+          failed.textContent = tr(bridge, 'تعذر تحميل هذه الصورة الآن.', 'Impossible de charger cette photo pour le moment.');
+          item.appendChild(failed); gallery.appendChild(item); continue;
+        }
+        const image = document.createElement('img'); image.loading = 'lazy';
+        image.alt = tr(bridge, 'صورة تخرج مؤكدة', 'Photo de fin d’études confirmée'); image.src = url;
+        const link = document.createElement('a'); link.target = '_blank'; link.rel = 'noopener noreferrer'; link.href = url;
+        link.textContent = tr(bridge, 'فتح / تنزيل الصورة', 'Ouvrir / télécharger');
+        item.append(image, link); gallery.appendChild(item);
+      }
+      if (cursor < rows.length) {
+        more.disabled = false;
+        more.textContent = `${tr(bridge, 'تحميل صور إضافية', 'Charger plus de photos')} (${rows.length - cursor})`;
+      } else more.remove();
+    };
+    more.textContent = `${tr(bridge, 'تحميل صور إضافية', 'Charger plus de photos')} (${rows.length})`;
+    more.addEventListener('click', () => { void loadPage(); });
+    list.appendChild(more);
+    void loadPage();
+  }
+
+  async function refreshGraduatePhotosOnly(bridge, root) {
+    const list = root.querySelector('#graduateGraduationGallery');
+    if (!list || !root.isConnected) return;
+    try {
+      const photos = await rpc(bridge, 'get_my_graduation_photos', { _promotion_id: bridge.tenant.id });
+      if (list.isConnected) renderGraduateGallery(bridge, list, photos);
+    } catch (error) {
+      console.warn('[PROMO MR] published graduation photos could not be refreshed', error);
+      if (list.isConnected && list.dataset.photoLoaded !== 'true') {
+        list.textContent = tr(bridge, 'تعذر تحميل الصور المنشورة الآن. ستتم إعادة المحاولة تلقائياً.', 'Impossible de charger les photos publiées. Une nouvelle tentative sera effectuée automatiquement.');
+      }
+    }
+  }
+
+  function watchGraduatePhotos(bridge, root, card, userId) {
+    let stopped = false;
+    let refreshing = false;
+    let channel = null;
+    const cleanup = () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onWindowFocus);
+      observer.disconnect();
+      if (channel) { try { bridge.db.removeChannel(channel); } catch (_) {} }
+    };
+    const refresh = async () => {
+      if (stopped || refreshing || document.hidden || !card.isConnected || !root.isConnected || !enabled(bridge)) return;
+      refreshing = true;
+      try { await refreshGraduatePhotosOnly(bridge, root); }
+      finally { refreshing = false; }
+    };
+    const onVisibilityChange = () => { if (!document.hidden) void refresh(); };
+    const onWindowFocus = () => { void refresh(); };
+    const timer = window.setInterval(() => { void refresh(); }, GALLERY_REFRESH_INTERVAL_MS);
+    const observer = new MutationObserver(() => { if (!card.isConnected || !root.isConnected) cleanup(); });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onWindowFocus);
+    try {
+      channel = bridge.db.channel(`graduation-gallery-${bridge.tenant.id}-${userId}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'graduate_notifications', filter: `promotion_id=eq.${bridge.tenant.id}` }, (payload) => {
+          const notice = payload?.new;
+          if (notice?.user_id === userId && String(notice.url || '').includes('graduation-')) void refresh();
+        })
+        .subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('[PROMO MR] graduation gallery realtime unavailable; polling fallback enabled'); });
+    } catch (error) { console.warn('[PROMO MR] graduation gallery realtime subscription unavailable', error); }
+    card._graduateGalleryCleanup = cleanup;
   }
 
   function style() {
@@ -88,7 +196,7 @@
   async function refreshGraduateCard(bridge, root, accountId) {
     if (!enabled(bridge) || !root.isConnected) return;
     const promotionId = bridge.tenant.id;
-    const [profile, photos] = await Promise.all([
+    const [profileResult, photosResult] = await Promise.allSettled([
       rpc(bridge, 'get_my_graduation_face_profile', { _promotion_id: promotionId }),
       rpc(bridge, 'get_my_graduation_photos', { _promotion_id: promotionId }),
     ]);
@@ -96,56 +204,28 @@
     const list = root.querySelector('#graduateGraduationGallery');
     const controls = root.querySelector('#graduateFaceControls');
     if (!panel || !list || !controls) return;
-    const enrolled = profile?.enrolled === true;
-    panel.textContent = enrolled
-      ? tr(bridge, `قالب وجهك محفوظ بموافقتك منذ ${new Date(profile.consented_at).toLocaleDateString('ar')}. الصور التي لا تجتاز المطابقة الواثقة لا تُعرض هنا.`, `Votre modèle facial est enregistré avec votre consentement depuis le ${new Date(profile.consented_at).toLocaleDateString('fr-FR')}. Les correspondances incertaines ne sont pas affichées ici.`)
-      : tr(bridge, 'لم تسجل قالب وجهك بعد. التسجيل اختياري ويمكنك حذفه لاحقاً.', 'Vous n’avez pas encore enregistré votre modèle facial. L’inscription est facultative et révocable.');
-    controls.innerHTML = enrolled
-      ? `<button type="button" class="btn btn-ghost btn-sm" data-face-enroll>${tr(bridge, 'تحديث قالب الوجه', 'Mettre à jour le modèle facial')}</button><button type="button" class="btn btn-danger btn-sm" data-face-delete>${tr(bridge, 'حذف القالب وسحب الموافقة', 'Supprimer le modèle et retirer le consentement')}</button>`
-      : `<button type="button" class="btn btn-primary btn-sm" data-face-enroll>${tr(bridge, 'فتح الكاميرا وتسجيل الوجه', 'Ouvrir la caméra et enregistrer le visage')}</button>`;
-    controls.querySelector('[data-face-enroll]')?.addEventListener('click', () => openConsentCamera(bridge, root, accountId));
-    controls.querySelector('[data-face-delete]')?.addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      if (!window.confirm(tr(bridge, 'سيحذف هذا الإجراء قالب وجهك والمطابقات المرتبطة به، ولن تُسجّل لك مطابقة جديدة حتى توافق مجدداً. هل تريد المتابعة؟', 'Cette action supprimera votre modèle facial et les correspondances associées. Aucune nouvelle correspondance ne sera créée sans un nouveau consentement. Continuer ?'))) return;
-      button.disabled = true;
-      try {
-        await rpc(bridge, 'delete_my_graduation_face_profile', { _promotion_id: promotionId });
-        notify(bridge, tr(bridge, 'تم حذف قالب الوجه وسحب الموافقة.', 'Le modèle facial et le consentement ont été supprimés.'), 'success');
-        await refreshGraduateCard(bridge, root, accountId);
-      } catch (error) { button.disabled = false; notify(bridge, error.message, 'err'); }
-    });
-
-    const rows = Array.isArray(photos) ? photos : [];
-    list.replaceChildren();
-    if (!rows.length) {
-      list.innerHTML = `<p class="graduate-muted">${tr(bridge, 'لا توجد صور مؤكدة لك بعد.', 'Aucune photo confirmée pour le moment.')}</p>`;
-      return;
+    if (profileResult.status === 'fulfilled') {
+      const profile = profileResult.value;
+      const enrolled = profile?.enrolled === true;
+      panel.textContent = enrolled
+        ? tr(bridge, `قالب وجهك محفوظ بموافقتك منذ ${new Date(profile.consented_at).toLocaleDateString('ar')}. لا تظهر هنا إلا صور الدفعات المكتملة والمطابقات المؤكدة؛ وتُحدّث النتائج تلقائياً بعد النشر أو المراجعة.`, `Votre modèle facial est enregistré avec votre consentement depuis le ${new Date(profile.consented_at).toLocaleDateString('fr-FR')}. Seules les photos des lots terminés et les correspondances confirmées s’affichent ici ; les résultats sont actualisés automatiquement après publication ou vérification.`)
+        : tr(bridge, 'لم تسجل قالب وجهك بعد. التسجيل اختياري.', 'Vous n’avez pas encore enregistré votre modèle facial. L’inscription est facultative.');
+      controls.innerHTML = enrolled
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-face-enroll>${tr(bridge, 'تحديث قالب الوجه', 'Mettre à jour le modèle facial')}</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" data-face-enroll>${tr(bridge, 'فتح الكاميرا وتسجيل الوجه', 'Ouvrir la caméra et enregistrer le visage')}</button>`;
+      controls.querySelector('[data-face-enroll]')?.addEventListener('click', () => openConsentCamera(bridge, root, accountId));
+    } else {
+      console.warn('[PROMO MR] graduation face profile could not be loaded', profileResult.reason);
+      panel.textContent = tr(bridge, 'تعذر التحقق من حالة قالب الوجه الآن. ستتم إعادة المحاولة عند تحديث الصفحة.', 'Impossible de vérifier le modèle facial pour le moment. Réessayez en actualisant la page.');
+      controls.replaceChildren();
     }
-    let cursor = 0;
-    const gallery = document.createElement('div'); gallery.className = 'graduation-gallery'; list.appendChild(gallery);
-    const more = document.createElement('button'); more.type = 'button'; more.className = 'btn btn-ghost btn-sm';
-    more.textContent = tr(bridge, 'تحميل صور إضافية', 'Charger plus de photos');
-    const loadPage = async () => {
-      more.disabled = true;
-      const page = rows.slice(cursor, cursor + 24); cursor += page.length;
-      const entries = await Promise.all(page.map(async (photo) => {
-        try {
-          const asset = await apiPost(bridge, '/api/public/graduate-photos/asset', { promotion_id: promotionId, photo_id: photo.photo_id });
-          return { photo, url: asset.url };
-        } catch (_) { return { photo, url: '' }; }
-      }));
-      for (const { photo, url } of entries) {
-        if (!url) continue;
-        const item = document.createElement('article'); item.className = 'graduation-gallery-item';
-        item.innerHTML = `<img loading="lazy" alt="${tr(bridge, 'صورة تخرج مؤكدة', 'Photo de fin d’études confirmée')}"><a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${tr(bridge, 'فتح / تنزيل الصورة', 'Ouvrir / télécharger')}</a>`;
-        item.querySelector('img').src = url;
-        gallery.appendChild(item);
+    if (photosResult.status === 'fulfilled') renderGraduateGallery(bridge, list, photosResult.value);
+    else {
+      console.warn('[PROMO MR] graduation photos could not be loaded', photosResult.reason);
+      if (list.dataset.photoLoaded !== 'true') {
+        list.textContent = tr(bridge, 'تعذر تحميل الصور المنشورة الآن. ستتم إعادة المحاولة تلقائياً.', 'Impossible de charger les photos publiées. Une nouvelle tentative sera effectuée automatiquement.');
       }
-      if (cursor < rows.length) { more.disabled = false; more.textContent = `${tr(bridge, 'تحميل صور إضافية', 'Charger plus de photos')} (${rows.length - cursor})`; }
-      else more.remove();
-    };
-    more.addEventListener('click', loadPage); list.appendChild(more);
-    more.textContent = `${tr(bridge, 'تحميل صوري المؤكدة', 'Charger mes photos confirmées')} (${rows.length})`;
+    }
     if (new URLSearchParams(location.search).has('graduation-batch') || new URLSearchParams(location.search).has('graduation-review')) {
       root.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
@@ -153,7 +233,7 @@
 
   async function openConsentCamera(bridge, parent, accountId) {
     const root = openPhotoDialog(bridge, `<div class="modal-head"><h3>${tr(bridge, 'تسجيل قالب الوجه بموافقة صريحة', 'Enregistrer le modèle facial avec consentement')}</h3><button class="icon-btn" data-photo-close aria-label="${tr(bridge, 'إغلاق', 'Fermer')}">×</button></div>
-      <div class="modal-body"><p class="graduate-muted">${tr(bridge, 'يُستخدم القالب لمطابقة صور التخرج داخل دفعتك فقط. لا تُحفظ صورة الكاميرا ولا تُرفع إلى Cloudinary؛ يُرسل واصف رقمي فقط. التسجيل اختياري، ويمكنك سحب الموافقة وحذف القالب لاحقاً. المطابقة الآلية ليست مضمونة تماماً.', 'Le modèle sert uniquement à rechercher vos photos dans votre promotion. La photo de la caméra n’est ni enregistrée ni téléversée vers Cloudinary ; seul un descripteur numérique est transmis. L’inscription est facultative et révocable. La reconnaissance automatique n’est pas infaillible.')}</p>
+      <div class="modal-body"><p class="graduate-muted">${tr(bridge, 'يُستخدم القالب لمطابقة صور التخرج داخل دفعتك فقط. لا تُحفظ صورة الكاميرا ولا تُرفع إلى Cloudinary؛ يُرسل واصف رقمي فقط. التسجيل اختياري، ويمكنك تحديث القالب لاحقاً بموافقة جديدة. المطابقة الآلية ليست مضمونة تماماً.', 'Le modèle sert uniquement à rechercher vos photos dans votre promotion. La photo de la caméra n’est ni enregistrée ni téléversée vers Cloudinary ; seul un descripteur numérique est transmis. L’inscription est facultative et le modèle peut être mis à jour avec un nouveau consentement. La reconnaissance automatique n’est pas infaillible.')}</p>
       <label class="graduation-consent"><input id="graduationFaceConsent" type="checkbox"><span>${tr(bridge, 'أوافق على معالجة قالب وجهي لمطابقة صور التخرج وفق الشرح أعلاه.', 'Je consens au traitement de mon modèle facial pour rechercher mes photos de fin d’études, comme expliqué ci-dessus.')}</span></label>
       <video id="graduationFaceVideo" class="graduation-photo-video" playsinline muted></video><p id="graduationFaceStatus" class="graduation-status-line" aria-live="polite"></p>
       <div class="graduate-actions"><button type="button" class="btn btn-ghost" id="graduationCameraStart">${tr(bridge, 'السماح بالكاميرا', 'Autoriser la caméra')}</button><button type="button" class="btn btn-primary" id="graduationFaceCapture" disabled>${tr(bridge, 'استخراج القالب وحفظه', 'Extraire et enregistrer le modèle')}</button><button type="button" class="btn btn-ghost" data-photo-close>${tr(bridge, 'إلغاء', 'Annuler')}</button></div></div>`, 'graduation-face-dialog');
@@ -224,17 +304,28 @@
 
   async function mountGraduateCard(bridge, root) {
     if (!enabled(bridge) || root.querySelector('#graduateGraduationPhotosCard')) return;
-    const anchor = root.querySelector('#graduatePhotoList')?.closest('.graduate-card');
-    if (!anchor) return;
-    const session = await currentSession(bridge).catch(() => null);
-    if (!session?.user?.id) return;
-    const { data: account, error } = await bridge.db.from('graduate_accounts').select('id,user_id').eq('promotion_id', bridge.tenant.id).eq('user_id', session.user.id).maybeSingle();
-    if (error || !account?.id || !root.isConnected) return;
-    const card = document.createElement('section'); card.id = 'graduateGraduationPhotosCard'; card.className = 'graduate-card graduation-photo-card';
-    card.innerHTML = `<h4>${tr(bridge, 'ألبوم صور التخرج', 'Album de fin d’études')}</h4><p id="graduateFaceProfileStatus" class="graduate-muted">${tr(bridge, 'جارٍ التحقق من حالة القالب…', 'Vérification du modèle facial…')}</p><div id="graduateFaceControls" class="graduate-actions"></div><hr><div id="graduateGraduationGallery"><p class="graduate-muted">${tr(bridge, 'جارٍ تحميل صورك المؤكدة…', 'Chargement de vos photos confirmées…')}</p></div>`;
-    anchor.insertAdjacentElement('afterend', card);
-    try { await refreshGraduateCard(bridge, root, account.id); }
-    catch (err) { card.querySelector('#graduateFaceProfileStatus').textContent = err.message || tr(bridge, 'تعذر تحميل الألبوم.', 'Impossible de charger l’album.'); }
+    const pending = graduateMountPromises.get(root);
+    if (pending) return pending;
+    const mountPromise = (async () => {
+      const anchor = root.querySelector('#graduatePhotoList')?.closest('.graduate-card');
+      if (!anchor) return;
+      const session = await currentSession(bridge).catch(() => null);
+      if (!session?.user?.id) return;
+      const { data: account, error } = await bridge.db.from('graduate_accounts').select('id,user_id').eq('promotion_id', bridge.tenant.id).eq('user_id', session.user.id).maybeSingle();
+      if (error || !account?.id || !root.isConnected || root.querySelector('#graduateGraduationPhotosCard')) return;
+      const card = document.createElement('section'); card.id = 'graduateGraduationPhotosCard'; card.className = 'graduate-card graduation-photo-card';
+      card.innerHTML = `<h4>${tr(bridge, 'ألبوم صور التخرج', 'Album de fin d’études')}</h4><p id="graduateFaceProfileStatus" class="graduate-muted">${tr(bridge, 'جارٍ التحقق من حالة القالب…', 'Vérification du modèle facial…')}</p><div id="graduateFaceControls" class="graduate-actions"></div><hr><div id="graduateGraduationGallery"><p class="graduate-muted">${tr(bridge, 'جارٍ تحميل صورك المؤكدة…', 'Chargement de vos photos confirmées…')}</p></div>`;
+      anchor.insertAdjacentElement('afterend', card);
+      try { await refreshGraduateCard(bridge, root, account.id); }
+      catch (err) {
+        card.querySelector('#graduateFaceProfileStatus').textContent = tr(bridge, 'تعذر تحميل حالة الألبوم الآن. ستتم إعادة المحاولة تلقائياً.', 'Impossible de charger l’album pour le moment. Une nouvelle tentative sera effectuée automatiquement.');
+        console.warn('[PROMO MR] graduation album initial load failed', err);
+      }
+      if (card.isConnected) watchGraduatePhotos(bridge, root, card, session.user.id);
+    })();
+    graduateMountPromises.set(root, mountPromise);
+    try { await mountPromise; }
+    finally { if (graduateMountPromises.get(root) === mountPromise) graduateMountPromises.delete(root); }
   }
 
   function updateRow(ctx, text, percent = 0) {

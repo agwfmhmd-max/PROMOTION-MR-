@@ -97,9 +97,12 @@ test("browser: consent gate, revocation, 500-photo limit, interrupted upload res
   assert.equal(result.ok, true, JSON.stringify(result, null, 2));
   assert.equal(result.checks.camera_blocked_without_explicit_consent, true);
   assert.equal(result.checks.revoking_consent_stops_camera_and_blocks_capture, true);
+  assert.equal(result.checks.graduate_album_card_mounts_only_once, true);
+  assert.equal(result.checks.destructive_face_template_button_removed, true);
   assert.equal(result.checks["501_files_rejected_before_batch_creation"], true);
   assert.equal(result.checks.resume_uses_existing_batch_instead_of_creating_new_one, true);
   assert.equal(result.checks.same_original_file_reuses_idempotent_upload_ticket, true);
+  assert.equal(result.checks.published_confirmed_photo_appears_automatically_without_manual_reload, true);
   assert.equal(result.checks.confirmed_review_triggers_graduate_notification, true);
 });
 
