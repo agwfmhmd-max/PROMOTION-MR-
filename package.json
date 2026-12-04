@@ -9,6 +9,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "test:graduation-photos": "node --test tests/graduation-photos.test.mjs",
+    "test:student-search": "node --test tests/student-search.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

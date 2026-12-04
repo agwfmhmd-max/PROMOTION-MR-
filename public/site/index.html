@@ -1419,33 +1419,7 @@ db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 /* كل استعلام على جداول بيانات الدفعة يُصفّى تلقائياً بـ promotion_id، وكل إدراج يُختم بدفعة هذا الموقع.
    (rawFrom = بدون تصفية: لجدول promotions ولمعرفة حساب المشرف ولوحة المشرف العام.) */
 const rawFrom = db.from.bind(db);
-const rawRpc = db.rpc.bind(db);
-/* نتيجة search_student قد تأتي من دفعة أخرى (نفس رقم التسجيل): نُبقي فقط ما ينتمي لطلاب هذه الدفعة المحمَّلين. */
-db.rpc = function (fn, args, opts) {
-  const q = rawRpc(fn, args, opts);
-  if (fn !== "search_student" || !tenantOn()) return q;
-  return Promise.resolve(q).then(async r => {
-    if (!r || r.error || !r.data) return r;
-    const rows = Array.isArray(r.data) ? r.data : [r.data];
-    let mine;
-    if (state.students.length || !state.publicCacheActive) {
-      mine = rows.filter(x => x && state.students.some(s => (x.id !== undefined && x.id !== null) ? s.id === x.id : String(s.registration_number).trim().toUpperCase() === String(x.registration_number || "").trim().toUpperCase()));
-    } else {
-      // In the warm-launch path, verify RPC rows through the tenant-scoped students table instead of trusting an empty local list.
-      mine = (await Promise.all(rows.map(async x => {
-        if (!x) return null;
-        const key = x.id !== undefined && x.id !== null ? "id" : "registration_number";
-        const value = key === "id" ? x.id : String(x.registration_number || "").trim().toUpperCase();
-        if (!value) return null;
-        try {
-          const { data, error } = await db.from("students").select("id").eq(key, value).maybeSingle();
-          return !error && data ? x : null;
-        } catch (error) { return null; }
-      }))).filter(Boolean);
-    }
-    return { ...r, data: Array.isArray(r.data) ? mine : (mine[0] || null) };
-  });
-};
+/* search_student scopes rows in SQL to the signed tenant context; don't discard valid RPC results based on a partial/local roster cache. */
 const TENANT_TABLES = new Set(["specialties", "students", "ceremonies", "ceremony_card_types", "admins", "notifications", "settings", "promotion_settings", "push_subscriptions", "site_visits"]);
 db.from = function (table) {
   const qb = rawFrom(table);
@@ -3122,6 +3096,11 @@ async function runSearch(fromUser) {
   box.innerHTML = skeletons(1);
   const { data, error } = await db.rpc("search_student", { _reg: q });
   if (seq !== searchSeq) return;
+  if (error) {
+    console.error("[Search] search_student RPC failed", error);
+    box.innerHTML = `<div class="gempty" role="alert"><b>${t("toast_db_error")}</b></div>`;
+    return;
+  }
   let st = mergeStudentWithLocalFresh(Array.isArray(data) ? data[0] : data);
   if (st && state.publicCacheActive) st = await completeCachedSearchStudent(st);
   if (seq !== searchSeq) return;
