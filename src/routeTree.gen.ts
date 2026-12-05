@@ -17,6 +17,7 @@ import { Route as ApiPublicTenantTokenRouteImport } from './routes/api/public/te
 import { Route as ApiPublicAdminCreateAdminRouteImport } from './routes/api/public/admin/create-admin'
 import { Route as ApiPublicAdminCreateHeadRouteImport } from './routes/api/public/admin/create-head'
 import { Route as ApiPublicGraduatePhotosAssetRouteImport } from './routes/api/public/graduate-photos/asset'
+import { Route as ApiPublicGraduatePhotosCleanupUnmatchedRouteImport } from './routes/api/public/graduate-photos/cleanup-unmatched'
 import { Route as ApiPublicGraduatePhotosSignUploadRouteImport } from './routes/api/public/graduate-photos/sign-upload'
 import { Route as ApiPublicPromoManifestRouteImport } from './routes/api/public/promo/manifest'
 import { Route as ApiPublicPromoProvisionRouteImport } from './routes/api/public/promo/provision'
@@ -70,6 +71,12 @@ const ApiPublicGraduatePhotosAssetRoute =
     path: '/api/public/graduate-photos/asset',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicGraduatePhotosCleanupUnmatchedRoute =
+  ApiPublicGraduatePhotosCleanupUnmatchedRouteImport.update({
+    id: '/api/public/graduate-photos/cleanup-unmatched',
+    path: '/api/public/graduate-photos/cleanup-unmatched',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicGraduatePhotosSignUploadRoute =
   ApiPublicGraduatePhotosSignUploadRouteImport.update({
     id: '/api/public/graduate-photos/sign-upload',
@@ -117,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
@@ -134,6 +142,7 @@ export interface FileRoutesByTo {
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
@@ -152,6 +161,7 @@ export interface FileRoutesById {
   '/api/public/admin/create-admin': typeof ApiPublicAdminCreateAdminRoute
   '/api/public/admin/create-head': typeof ApiPublicAdminCreateHeadRoute
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
+  '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
     | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
     | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
@@ -205,6 +217,7 @@ export interface FileRouteTypes {
     | '/api/public/admin/create-admin'
     | '/api/public/admin/create-head'
     | '/api/public/graduate-photos/asset'
+    | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
@@ -223,6 +236,7 @@ export interface RootRouteChildren {
   ApiPublicAdminCreateAdminRoute: typeof ApiPublicAdminCreateAdminRoute
   ApiPublicAdminCreateHeadRoute: typeof ApiPublicAdminCreateHeadRoute
   ApiPublicGraduatePhotosAssetRoute: typeof ApiPublicGraduatePhotosAssetRoute
+  ApiPublicGraduatePhotosCleanupUnmatchedRoute: typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   ApiPublicGraduatePhotosSignUploadRoute: typeof ApiPublicGraduatePhotosSignUploadRoute
   ApiPublicPromoManifestRoute: typeof ApiPublicPromoManifestRoute
   ApiPublicPromoProvisionRoute: typeof ApiPublicPromoProvisionRoute
@@ -290,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGraduatePhotosAssetRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/graduate-photos/cleanup-unmatched': {
+      id: '/api/public/graduate-photos/cleanup-unmatched'
+      path: '/api/public/graduate-photos/cleanup-unmatched'
+      fullPath: '/api/public/graduate-photos/cleanup-unmatched'
+      preLoaderRoute: typeof ApiPublicGraduatePhotosCleanupUnmatchedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/graduate-photos/sign-upload': {
       id: '/api/public/graduate-photos/sign-upload'
       path: '/api/public/graduate-photos/sign-upload'
@@ -352,6 +373,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicAdminCreateAdminRoute: ApiPublicAdminCreateAdminRoute,
   ApiPublicAdminCreateHeadRoute: ApiPublicAdminCreateHeadRoute,
   ApiPublicGraduatePhotosAssetRoute: ApiPublicGraduatePhotosAssetRoute,
+  ApiPublicGraduatePhotosCleanupUnmatchedRoute:
+    ApiPublicGraduatePhotosCleanupUnmatchedRoute,
   ApiPublicGraduatePhotosSignUploadRoute:
     ApiPublicGraduatePhotosSignUploadRoute,
   ApiPublicPromoManifestRoute: ApiPublicPromoManifestRoute,

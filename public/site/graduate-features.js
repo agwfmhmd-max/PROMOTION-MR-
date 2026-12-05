@@ -54,7 +54,7 @@
 
   const FR = new Map(Object.entries({
     'مساحة الخريج':'Espace diplômé','إدارة العضويات':'Gestion des adhésions','لوحة مسؤول الدفعة':'Administration de la promotion','إدارة العضوية والفعاليات':'Administration des adhésions et événements',
-    'ألبوم التخرج':'Album de fin d’études','إدارة ألبوم الصور':'Gérer l’album photo','إدارة ألبوم صور التخرج':'Gestion de l’album photo de fin d’études','المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.':'Seul l’administrateur général peut activer l’album pour une promotion précise. Cette page ne confère pas les droits du président de promotion.','ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.':'Téléversez les photos de la promotion, jusqu’à 500 par lot, puis vérifiez les correspondances incertaines avant confirmation.','ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.':'L’album n’est pas encore activé pour cette promotion. L’administrateur général peut l’activer depuis cette page ; vous ne disposez pas de ce droit.',
+    'ألبوم التخرج':'Album de fin d’études','إدارة ألبوم الصور':'Gérer l’album photo','إدارة ألبوم صور التخرج':'Gestion de l’album photo de fin d’études','المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.':'Seul l’administrateur général peut activer l’album pour une promotion précise. Cette page ne confère pas les droits du président de promotion.','ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.':'Téléversez les photos de la promotion, jusqu’à 500 par lot, puis vérifiez les correspondances incertaines avant confirmation.','ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.':'L’album n’est pas encore activé pour cette promotion. L’administrateur général peut l’activer depuis cette page ; vous ne disposez pas de ce droit.','صلاحيتك تقتصر على رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة. لا يمكنك مراجعة المطابقات أو إدارة الألبوم.':'Votre rôle se limite au téléversement, à la reprise de vos lots et aux nouvelles tentatives de nettoyage. Vous ne pouvez pas vérifier les correspondances ni gérer l’album.',
     'أنشئ حسابًا مرتبطًا بهذه الدفعة أو سجّل الدخول لمتابعة اشتراكك وذكرياتك وبطاقاتك.':'Créez un compte lié à cette promotion ou connectez-vous pour suivre votre adhésion, vos souvenirs et vos cartes.',
     'دخول':'Connexion','إنشاء حساب':'Créer un compte','الاسم الكامل':'Nom complet','البريد الإلكتروني':'Adresse e-mail','كلمة المرور':'Mot de passe','متابعة':'Continuer','إلغاء':'Annuler','تأكيد كلمة المرور الجديدة':'Confirmez le nouveau mot de passe','تسجيل الدخول':'Connexion','تحقق من رقم التسجيل قبل متابعة إنشاء الحساب.':'Vérifiez votre numéro d’inscription avant de créer le compte.','أكمل رقم الهاتف واسمي شهادة التكريم والوشاح (2–160 حرفًا) قبل المتابعة.':'Renseignez le téléphone et les noms du certificat et de l’écharpe (2 à 160 caractères).','تأكيد كلمة المرور غير مطابق.':'La confirmation du mot de passe ne correspond pas.','أكمل رقم الهاتف واسمي شهادة التكريم والوشاح قبل إنشاء الحساب.':'Renseignez le téléphone et les noms du certificat et de l’écharpe avant de créer le compte.','تم إنشاء الحساب لكن تعذر حفظ بيانات الخريج تلقائيًا؛ أكملها في نموذج ملفك قبل الدفع.':'Compte créé, mais les informations du diplômé n’ont pas pu être enregistrées automatiquement. Complétez votre profil avant le paiement.',
     'أدخل الاسم الكامل والبريد وكلمة مرور من 6 أحرف على الأقل عند إنشاء الحساب.':'Saisissez votre nom complet, votre e-mail et un mot de passe d’au moins 6 caractères pour créer un compte.','ستُستخرج بيانات الاسم والتخصص من قائمة خريجي الدفعة بعد إدخال رقم التسجيل.':'Votre nom et votre spécialité seront extraits de la liste des diplômés après la saisie du numéro d’inscription.',
@@ -693,29 +693,36 @@
     bridge.refreshStudentPaymentStatus?.();
     const push = await sendGraduateStatusPush(bridge, id).catch(() => ({ ok: false, sent: 0 }));
     const outcome = status === 'approved' ? 'تم قبول الطلب وتفعيل العضوية.' : 'تم رفض الطلب وإرسال السبب.';
-    if (push?.ok && push.sent > 0) notify(bridge, `${outcome} وأُرسل إشعار إلى جهاز الخريج.`, 'success');
-    else if (push?.ok && push.total === 0) notify(bridge, `${outcome}؛ سيظهر القرار في مساحة الخريج عند دخوله لعدم وجود جهاز مفعّل لديه.`, 'success');
-    else notify(bridge, `${outcome} تعذّر إرسال إشعار Push، لكن الإشعار محفوظ في مساحة الخريج.`, 'info');
+    if (push?.sent > 0 && push?.failed > 0) notify(bridge, `${outcome} أُرسل Push لبعض الأجهزة فقط.`, 'info');
+    else if (push?.sent > 0) notify(bridge, `${outcome} وأُرسل Push إلى جهاز مشترك واحد على الأقل.`, 'success');
+    else if (push?.delivery === 'duplicate' || push?.duplicate) notify(bridge, `${outcome} منع النظام إرسال إشعار مكرر؛ الإشعار محفوظ في مساحة الخريج.`, 'info');
+    else if (push?.delivery === 'no_subscription' || push?.total === 0) notify(bridge, `${outcome}؛ لم يُرسل Push لعدم وجود جهاز مشترك نشط. الإشعار محفوظ في مساحة الخريج.`, 'info');
+    else if (push?.delivery === 'expired_subscription' || push?.removed > 0) notify(bridge, `${outcome}؛ انتهى الاشتراك المسجل ولم يُسلّم Push. الإشعار محفوظ في مساحة الخريج.`, 'info');
+    else notify(bridge, `${outcome} تعذّر تأكيد إرسال Push؛ الإشعار محفوظ في مساحة الخريج.`, 'info');
     root.remove(); openGraduateAdmin(bridge);
   }
   async function openGraduationPhotoAdmin(bridge) {
     const signedIn = await session(bridge);
     if (!signedIn) return notify(bridge, 'يجب تسجيل الدخول بحساب مسؤول الدفعة.', 'err');
     const isPlatformAdmin = bridge.state?.me?.is_platform === true;
-    let isHead = false;
-    if (!isPlatformAdmin) {
-      const { data, error } = await bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' });
-      if (error) return notify(bridge, error.message, 'err');
-      isHead = data === true;
-    }
-    if (!isPlatformAdmin && !isHead) return notify(bridge, 'لا تملك صلاحية إدارة ألبوم هذه الدفعة.', 'err');
+    const [headPermission, uploadPermission] = await Promise.all([
+      bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' }),
+      bridge.db.rpc('can_upload_graduation_photos', { _promotion_id: bridge.tenant.id }),
+    ]);
+    if (headPermission.error && !isPlatformAdmin) return notify(bridge, headPermission.error.message, 'err');
+    const isHead = headPermission.data === true;
+    const canUpload = uploadPermission.data === true;
+    const isUploader = canUpload && !isHead && !isPlatformAdmin;
+    if (!isPlatformAdmin && !isHead && !canUpload) return notify(bridge, 'لا تملك صلاحية إدارة ألبوم هذه الدفعة.', 'err');
     const photosEnabled = bridge.state?.promo?.graduation_photos_enabled === true;
     const note = isPlatformAdmin
       ? 'المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.'
-      : photosEnabled
-        ? 'ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.'
-        : 'ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.';
-    const showControls = isPlatformAdmin || photosEnabled;
+      : !photosEnabled
+        ? 'ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.'
+        : isUploader
+          ? 'صلاحيتك تقتصر على رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة. لا يمكنك مراجعة المطابقات أو إدارة الألبوم.'
+          : 'ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.';
+    const showControls = isPlatformAdmin || (photosEnabled && (isHead || canUpload));
     const root = modal(bridge, `<div class="modal-head"><h3>إدارة ألبوم صور التخرج</h3><button class="icon-btn" aria-label="إغلاق" data-close>×</button></div><div class="modal-body graduate-content"><section class="graduate-admin-hero"><h4>${isPlatformAdmin ? 'إدارة ألبوم الصور' : 'ألبوم التخرج'}</h4><p>${note}</p></section>${showControls ? '<div class="graduate-admin-stack" id="graduationPhotoAdminStack"></div>' : `<section class="graduate-card graduation-photo-card"><h4>ألبوم التخرج</h4><p class="graduate-muted">${note}</p></section>`}</div>`);
     root.id = 'graduationPhotoAdminPage';
     return root;
@@ -737,10 +744,11 @@
       adminButton.hidden = true;
       try {
         const s = await session(bridge); if (!s) return;
-        const [head, finance, night] = await Promise.all([
+        const [head, finance, night, albumUpload] = await Promise.all([
           bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' }),
           bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'finance' }),
-          bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'night_event' })
+          bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'night_event' }),
+          bridge.db.rpc('can_upload_graduation_photos', { _promotion_id: bridge.tenant.id })
         ]);
         const isHead = head.data === true;
         const isFinance = finance.data === true; const isNight = bridge.state?.promo?.night_event_enabled !== false && night.data === true;
@@ -750,7 +758,7 @@
         adminButtonLabel = labelAdminKind(currentAdminKind);
         adminButton.textContent = adminButtonLabel;
         adminButton.hidden = !permitted;
-        photoButton.hidden = !platformAdmin && !(isHead && !head.error);
+        photoButton.hidden = !platformAdmin && !(isHead && !head.error) && !(albumUpload.data === true && !albumUpload.error);
         photoButton.textContent = isFrench(bridge) ? (platformAdmin ? 'Gérer l’album photo' : 'Album de fin d’études') : (platformAdmin ? 'إدارة ألبوم الصور' : 'ألبوم التخرج');
         photoButton.setAttribute('aria-label', isFrench(bridge) ? 'Gérer l’album photo de fin d’études' : 'إدارة ألبوم صور التخرج');
         if (head.error || finance.error || night.error) adminButton.hidden = true;

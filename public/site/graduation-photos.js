@@ -43,8 +43,70 @@
       cache: 'no-store',
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `HTTP_${response.status}`);
+    if (!response.ok) {
+      const error = new Error(result.error || `HTTP_${response.status}`);
+      Object.assign(error, result, { httpStatus: response.status });
+      throw error;
+    }
     return result;
+  }
+
+  function pushDeliveryMessage(bridge, result) {
+    if (result?.delivery === 'duplicate' || result?.duplicate === true) {
+      return tr(bridge, 'منع النظام إعادة إرسال الإشعار المكرر؛ يبقى الإشعار المسجل متاحاً داخل المنصة.', 'Le système a empêché le renvoi du doublon ; la notification enregistrée reste disponible dans la plateforme.');
+    }
+    if (Number(result?.sent) > 0 && Number(result?.failed) > 0) {
+      return tr(bridge, 'أُرسل Push لبعض الأجهزة فقط؛ قد يفشل الوصول أو لا يكون متاحاً على بقية الأجهزة.', 'Push envoyé à certains appareils seulement ; la livraison peut échouer ou ne pas être disponible sur les autres.');
+    }
+    if (Number(result?.sent) > 0) {
+      return tr(bridge, 'أُرسل Push إلى جهاز مشترك واحد على الأقل؛ يعتمد ظهوره على المتصفح ونظام التشغيل.', 'Une notification push a été envoyée à au moins un appareil abonné ; son affichage dépend du navigateur et du système.');
+    }
+    if (result?.delivery === 'no_subscription' || Number(result?.total) === 0) {
+      return tr(bridge, 'لم يُرسل Push: لا يوجد جهاز مشترك نشط. بقي الإشعار محفوظاً داخل مساحة الخريج.', 'Aucun Push envoyé : aucun appareil abonné actif. La notification reste enregistrée dans l’espace diplômé.');
+    }
+    if (result?.delivery === 'expired_subscription' || Number(result?.removed) > 0) {
+      return tr(bridge, 'لم يُسلّم Push لأن الاشتراك المسجل منتهي أو غير متاح؛ بقي الإشعار محفوظاً داخل المنصة.', 'Push non livré : l’abonnement enregistré a expiré ou n’est pas disponible. La notification reste dans la plateforme.');
+    }
+    if (result?.delivery === 'failed' || Number(result?.failed) > 0) {
+      return tr(bridge, 'فشل إرسال Push إلى الأجهزة المسجلة؛ بقي الإشعار محفوظاً داخل مساحة الخريج.', 'L’envoi Push aux appareils enregistrés a échoué ; la notification reste dans l’espace diplômé.');
+    }
+    if (result?.delivery === 'configuration_error') {
+      return tr(bridge, 'إعداد خدمة Push غير مكتمل؛ بقي الإشعار محفوظاً داخل مساحة الخريج.', 'La configuration Push est incomplète ; la notification reste dans l’espace diplômé.');
+    }
+    return tr(bridge, 'تعذر تأكيد تسليم Push؛ بقي الإشعار محفوظاً داخل مساحة الخريج.', 'La livraison Push n’a pas pu être confirmée ; la notification reste dans l’espace diplômé.');
+  }
+
+  function cleanupResultMessage(bridge, result) {
+    if (Number(result?.recording_failed) > 0) {
+      return tr(bridge, `أُنجزت بعض عمليات Cloudinary لكن تعذر حفظ سجلها؛ ستصبح إعادة المطالبة ممكنة بعد ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} دقيقة.`, `Certaines opérations Cloudinary ont été effectuées, mais leur journal n’a pas été enregistré ; une nouvelle tentative sera possible dans ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} minutes.`);
+    }
+    if (Number(result?.failed) > 0) {
+      return tr(bridge, `تعذر حذف ${Number(result.failed)} أصل من Cloudinary؛ سُجل الفشل ويمكن إعادة المحاولة.`, `${Number(result.failed)} ressource(s) Cloudinary n’ont pas pu être supprimées ; l’échec est enregistré et une nouvelle tentative est possible.`);
+    }
+    if (result?.claimed === 0) {
+      if (Number(result?.state?.processing) > 0) {
+        return tr(bridge, 'ما زالت محاولة تنظيف جارية لهذه الدفعة. ستُتاح إعادة المطالبة تلقائياً بعد مهلة الاسترداد إذا انقطع التنفيذ.', 'Une tentative de nettoyage est toujours en cours pour ce lot. Une nouvelle prise en charge sera possible après le délai de récupération si le traitement s’interrompt.');
+      }
+      if (Number(result?.state?.pending) > 0 || Number(result?.state?.failed) > 0) {
+        return tr(bridge, 'تعذر بدء محاولة جديدة الآن؛ توجد صور معلّقة أو فاشلة وستبقى قابلة لإعادة المحاولة.', 'Une nouvelle tentative n’a pas pu démarrer ; des photos restent en attente ou en échec et pourront être réessayées.');
+      }
+      if (result?.complete === true) {
+        return tr(bridge, 'اكتمل تنظيف الصور المؤهلة لهذه الدفعة؛ لم تعد هناك صور معلّقة أو فاشلة.', 'Le nettoyage des photos éligibles de ce lot est terminé ; il ne reste aucune photo en attente ou en échec.');
+      }
+      return tr(bridge, 'لا توجد صورة قابلة للتنظيف الآن؛ ربما اكتمل التنظيف أو توجد محاولة جارية. أعد المحاولة لاحقاً إذا استمرت الحالة.', 'Aucune photo n’est actuellement disponible pour le nettoyage ; le nettoyage peut être terminé ou une tentative est en cours. Réessayez plus tard si nécessaire.');
+    }
+    const errorCode = result?.error || result?.message;
+    if (errorCode && result?.claimed === undefined) {
+      return tr(bridge, `تعذر تنفيذ التنظيف (${errorCode}). لم يتم تأكيد حذف الصور.`, `Le nettoyage n’a pas pu être exécuté (${errorCode}). La suppression des photos n’a pas été confirmée.`);
+    }
+    if (result?.complete === false) {
+      const remaining = Number(result?.state?.pending || 0) + Number(result?.state?.processing || 0) + Number(result?.state?.failed || 0);
+      return tr(bridge, `عولجت هذه المحاولة: حُذف ${Number(result?.deleted || 0)} أصل، وكان ${Number(result?.not_found || 0)} غير موجود. ما زال ${remaining} من الصور المؤهلة معلّقاً أو قيد المعالجة أو فاشلاً؛ أعد المحاولة لاحقاً لإكمالها.`, `Tentative traitée : ${Number(result?.deleted || 0)} ressource(s) supprimée(s), ${Number(result?.not_found || 0)} déjà absente(s). ${remaining} photo(s) éligible(s) restent en attente, en cours ou en échec ; réessayez plus tard pour terminer.`);
+    }
+    if (result?.complete === null || result?.state_unavailable === true) {
+      return tr(bridge, `عولجت هذه المحاولة: حُذف ${Number(result?.deleted || 0)} أصل، وكان ${Number(result?.not_found || 0)} غير موجود. تعذر التحقق من حالة بقية الطابور؛ أعد المحاولة للتحقق أو الاستكمال.`, `Tentative traitée : ${Number(result?.deleted || 0)} ressource(s) supprimée(s), ${Number(result?.not_found || 0)} déjà absente(s). L’état du reste de la file n’a pas pu être vérifié ; réessayez pour vérifier ou continuer.`);
+    }
+    return tr(bridge, `اكتمل التنظيف: حُذف ${Number(result?.deleted || 0)} أصل، وكان ${Number(result?.not_found || 0)} غير موجود مسبقاً.`, `Nettoyage terminé : ${Number(result?.deleted || 0)} ressource(s) supprimée(s) ; ${Number(result?.not_found || 0)} était/étaient déjà absente(s).`);
   }
 
   function renderGraduateGallery(bridge, list, photos) {
@@ -314,7 +376,7 @@
       const { data: account, error } = await bridge.db.from('graduate_accounts').select('id,user_id').eq('promotion_id', bridge.tenant.id).eq('user_id', session.user.id).maybeSingle();
       if (error || !account?.id || !root.isConnected || root.querySelector('#graduateGraduationPhotosCard')) return;
       const card = document.createElement('section'); card.id = 'graduateGraduationPhotosCard'; card.className = 'graduate-card graduation-photo-card';
-      card.innerHTML = `<h4>${tr(bridge, 'ألبوم صور التخرج', 'Album de fin d’études')}</h4><p id="graduateFaceProfileStatus" class="graduate-muted">${tr(bridge, 'جارٍ التحقق من حالة القالب…', 'Vérification du modèle facial…')}</p><div id="graduateFaceControls" class="graduate-actions"></div><hr><div id="graduateGraduationGallery"><p class="graduate-muted">${tr(bridge, 'جارٍ تحميل صورك المؤكدة…', 'Chargement de vos photos confirmées…')}</p></div>`;
+      card.innerHTML = `<h4>${tr(bridge, 'ألبوم صور التخرج', 'Album de fin d’études')}</h4><p id="graduateFaceProfileStatus" class="graduate-muted">${tr(bridge, 'جارٍ التحقق من حالة القالب…', 'Vérification du modèle facial…')}</p><div id="graduateFaceControls" class="graduate-actions"></div><p class="graduate-muted">${tr(bridge, 'تُحفظ إشعارات صورك داخل مساحة الخريج. وصول Push خارج المنصة يتطلب إذن الإشعارات واشتراكاً نشطاً على هذا الجهاز؛ لن نعرض إشعاراً على أنه أُرسل إذا لم يوجد اشتراك.', 'Les notifications de vos photos restent enregistrées dans votre espace diplômé. Pour recevoir un Push hors de la plateforme, les notifications du navigateur et un abonnement actif sur cet appareil sont nécessaires ; aucun envoi ne sera annoncé sans abonnement.')}</p><hr><div id="graduateGraduationGallery"><p class="graduate-muted">${tr(bridge, 'جارٍ تحميل صورك المؤكدة…', 'Chargement de vos photos confirmées…')}</p></div>`;
       anchor.insertAdjacentElement('afterend', card);
       try { await refreshGraduateCard(bridge, root, account.id); }
       catch (err) {
@@ -417,49 +479,66 @@
     updateRow(ctx, tr(bridge, `اكتملت (${faceCount} وجه/وجوه)`, `Terminé (${faceCount} visage(s))`), 100);
   }
 
-  async function loadAdminData(bridge, panel, isManager, onResume) {
+  async function loadAdminData(bridge, panel, canUpload, canReview, onResume, onCleanup) {
     if (!enabled(bridge)) return;
-    if (isManager) {
+    if (canUpload) {
       const batches = await rpc(bridge, 'list_graduation_photo_batches', { _promotion_id: bridge.tenant.id, _limit: 10 }).catch(() => []);
       const target = panel.querySelector('[data-batch-list]');
-      target.innerHTML = (batches || []).map((batch) => `<div class="graduation-batch-row"><b>${esc(tr(bridge, 'دفعة', 'Lot'))} ${esc(batch.batch_id.slice(0, 8))}</b> · ${esc(batch.status)}<br><span class="graduate-muted">${esc(batch.uploaded_count)} / ${esc(batch.expected_count)} · ${tr(bridge, 'فاشلة', 'échouées')} ${esc(batch.failed_count || 0)} · ${esc(batch.created_at ? new Date(batch.created_at).toLocaleString() : '')}</span>${batch.status !== 'complete' && Number(batch.uploaded_count) < Number(batch.expected_count) ? `<div class="graduate-actions"><button type="button" class="btn btn-ghost btn-sm" data-resume-batch="${esc(batch.batch_id)}">${tr(bridge, 'استكمال هذه الدفعة', 'Reprendre ce lot')}</button></div>` : ''}</div>`).join('') || `<p class="graduate-muted">${tr(bridge, 'لا توجد دفعات رفع بعد.', 'Aucun lot téléversé.')}</p>`;
-      target.querySelectorAll('[data-resume-batch]').forEach((button) => button.addEventListener('click', () => onResume?.(button.dataset.resumeBatch)));
-      const reviews = await rpc(bridge, 'list_graduation_photo_review_queue', { _promotion_id: bridge.tenant.id, _limit: 30 }).catch(() => []);
-      const reviewList = panel.querySelector('[data-review-list]');
-      reviewList.replaceChildren();
-      if (!reviews?.length) reviewList.innerHTML = `<p class="graduate-muted">${tr(bridge, 'لا توجد مطابقات بانتظار المراجعة.', 'Aucune correspondance en attente de vérification.')}</p>`;
-      else for (const item of reviews) {
-        const row = document.createElement('article'); row.className = 'graduation-review-row';
-        row.innerHTML = `<b>${esc(item.full_name || '')}</b> · <bdi dir="ltr">${esc(item.registration_number || '')}</bdi><br><span class="graduate-muted">${tr(bridge, 'مسافة المطابقة', 'Distance')} ${Number(item.distance).toFixed(3)}</span><div class="graduate-actions"><button class="btn btn-primary btn-sm" data-review-confirm>${tr(bridge, 'تأكيد المطابقة', 'Confirmer')}</button><button class="btn btn-danger btn-sm" data-review-reject>${tr(bridge, 'رفض المطابقة', 'Rejeter')}</button><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" data-review-photo>${tr(bridge, 'جاري إنشاء رابط خاص…', 'Création du lien privé…')}</a></div>`;
-        const photoLink = row.querySelector('[data-review-photo]');
-        apiPost(bridge, '/api/public/graduate-photos/asset', { promotion_id: bridge.tenant.id, photo_id: item.photo_id }).then((asset) => { photoLink.href = asset.url; photoLink.textContent = tr(bridge, 'فتح/تنزيل الصورة', 'Ouvrir/télécharger'); }).catch(() => { photoLink.remove(); });
-        const review = async (decision, button) => {
-          button.disabled = true;
-          try {
-            await rpc(bridge, 'review_graduation_photo_match', { _promotion_id: bridge.tenant.id, _match_id: item.match_id, _decision: decision });
-            if (decision === 'confirm') await apiPost(bridge, '/api/public/push/graduate-status', { promotion_id: bridge.tenant.id, event: 'photos_ready', match_id: item.match_id }).catch(() => null);
-            notify(bridge, tr(bridge, decision === 'confirm' ? 'تم تأكيد المطابقة وإشعار الخريج.' : 'تم رفض المطابقة.', decision === 'confirm' ? 'Correspondance confirmée et diplômé notifié.' : 'Correspondance rejetée.'), 'success');
-            await loadAdminData(bridge, panel, isManager, onResume);
-          } catch (error) { button.disabled = false; notify(bridge, error.message, 'err'); }
-        };
-        row.querySelector('[data-review-confirm]').addEventListener('click', (event) => review('confirm', event.currentTarget));
-        row.querySelector('[data-review-reject]').addEventListener('click', (event) => review('reject', event.currentTarget));
-        reviewList.appendChild(row);
+      if (target) {
+        target.innerHTML = (batches || []).map((batch) => `<div class="graduation-batch-row"><b>${esc(tr(bridge, 'دفعة', 'Lot'))} ${esc(batch.batch_id.slice(0, 8))}</b> · ${esc(batch.status)}<br><span class="graduate-muted">${esc(batch.uploaded_count)} / ${esc(batch.expected_count)} · ${tr(bridge, 'فاشلة', 'échouées')} ${esc(batch.failed_count || 0)} · ${esc(batch.created_at ? new Date(batch.created_at).toLocaleString() : '')}</span><div class="graduate-actions">${batch.status !== 'complete' && Number(batch.uploaded_count) < Number(batch.expected_count) ? `<button type="button" class="btn btn-ghost btn-sm" data-resume-batch="${esc(batch.batch_id)}">${tr(bridge, 'استكمال هذه الدفعة', 'Reprendre ce lot')}</button>` : ''}${batch.status === 'complete' ? `<button type="button" class="btn btn-ghost btn-sm" data-cleanup-batch="${esc(batch.batch_id)}">${tr(bridge, 'إعادة محاولة تنظيف الصور غير المطابقة', 'Réessayer le nettoyage des photos sans correspondance')}</button>` : ''}</div></div>`).join('') || `<p class="graduate-muted">${tr(bridge, 'لا توجد دفعات رفع بعد.', 'Aucun lot téléversé.')}</p>`;
+        target.querySelectorAll('[data-resume-batch]').forEach((button) => button.addEventListener('click', () => onResume?.(button.dataset.resumeBatch)));
+        target.querySelectorAll('[data-cleanup-batch]').forEach((button) => button.addEventListener('click', () => onCleanup?.(button.dataset.cleanupBatch, button)));
       }
+    }
+    if (!canReview) return;
+    const reviews = await rpc(bridge, 'list_graduation_photo_review_queue', { _promotion_id: bridge.tenant.id, _limit: 30 }).catch(() => []);
+    const reviewList = panel.querySelector('[data-review-list]');
+    if (!reviewList) return;
+    reviewList.replaceChildren();
+    if (!reviews?.length) reviewList.innerHTML = `<p class="graduate-muted">${tr(bridge, 'لا توجد مطابقات بانتظار المراجعة.', 'Aucune correspondance en attente de vérification.')}</p>`;
+    else for (const item of reviews) {
+      const row = document.createElement('article'); row.className = 'graduation-review-row';
+      row.innerHTML = `<b>${esc(item.full_name || '')}</b> · <bdi dir="ltr">${esc(item.registration_number || '')}</bdi><br><span class="graduate-muted">${tr(bridge, 'مسافة المطابقة', 'Distance')} ${Number(item.distance).toFixed(3)}</span><div class="graduate-actions"><button class="btn btn-primary btn-sm" data-review-confirm>${tr(bridge, 'تأكيد المطابقة', 'Confirmer')}</button><button class="btn btn-danger btn-sm" data-review-reject>${tr(bridge, 'رفض المطابقة', 'Rejeter')}</button><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" data-review-photo>${tr(bridge, 'جاري إنشاء رابط خاص…', 'Création du lien privé…')}</a></div>`;
+      const photoLink = row.querySelector('[data-review-photo]');
+      apiPost(bridge, '/api/public/graduate-photos/asset', { promotion_id: bridge.tenant.id, photo_id: item.photo_id }).then((asset) => { photoLink.href = asset.url; photoLink.textContent = tr(bridge, 'فتح/تنزيل الصورة', 'Ouvrir/télécharger'); }).catch(() => { photoLink.remove(); });
+      const review = async (decision, button) => {
+        button.disabled = true;
+        try {
+          await rpc(bridge, 'review_graduation_photo_match', { _promotion_id: bridge.tenant.id, _match_id: item.match_id, _decision: decision });
+          let message = decision === 'confirm'
+            ? tr(bridge, 'تم تأكيد المطابقة وحُفظ إشعار دائم داخل مساحة الخريج.', 'Correspondance confirmée ; une notification permanente a été enregistrée dans l’espace diplômé.')
+            : tr(bridge, 'تم رفض المطابقة.', 'Correspondance rejetée.');
+          if (decision === 'confirm') {
+            const delivery = await apiPost(bridge, '/api/public/push/graduate-status', { promotion_id: bridge.tenant.id, event: 'photos_ready', match_id: item.match_id }).catch((error) => error);
+            message += ` ${pushDeliveryMessage(bridge, delivery)}`;
+          }
+          notify(bridge, message, decision === 'confirm' ? 'info' : 'success');
+          await loadAdminData(bridge, panel, canUpload, canReview, onResume, onCleanup);
+        } catch (error) { button.disabled = false; notify(bridge, error.message, 'err'); }
+      };
+      row.querySelector('[data-review-confirm]').addEventListener('click', (event) => review('confirm', event.currentTarget));
+      row.querySelector('[data-review-reject]').addEventListener('click', (event) => review('reject', event.currentTarget));
+      reviewList.appendChild(row);
     }
   }
 
   async function mountManagerCard(bridge, stack) {
     if (!enabled(bridge) || stack.querySelector('#graduationPhotoManagerCard')) return;
-    const { data: canManage } = await bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' });
-    if (canManage !== true || !stack.isConnected || !enabled(bridge)) return;
+    const [uploadPermission, reviewPermission] = await Promise.all([
+      bridge.db.rpc('can_upload_graduation_photos', { _promotion_id: bridge.tenant.id }),
+      bridge.db.rpc('can_manage_graduate_role', { _promotion_id: bridge.tenant.id, _role: 'super_admin' }),
+    ]);
+    const canUpload = uploadPermission.data === true;
+    const canReview = reviewPermission.data === true;
+    if ((!canUpload && !canReview) || !stack.isConnected || !enabled(bridge)) return;
     const card = document.createElement('section'); card.id = 'graduationPhotoManagerCard'; card.className = 'graduate-card graduation-photo-card';
-    card.innerHTML = `<h4>${tr(bridge, 'رفع ومراجعة صور التخرج', 'Téléverser et vérifier les photos')}</h4>
-      <p class="graduate-muted">${tr(bridge, 'اختر من صورة واحدة إلى 500 صورة. تُرفع الصور مباشرةً إلى Cloudinary كأصول authenticated؛ تُحلل الوجوه في المتصفح ولا تحفظ واصفات وجوه الصور في قاعدة البيانات. المطابقات غير الواثقة تذهب إلى المراجعة.', 'Sélectionnez de 1 à 500 photos. Les originaux sont téléversés directement vers Cloudinary en accès authenticated. Les visages sont analysés dans le navigateur ; les descripteurs détectés ne sont pas conservés en base. Les correspondances incertaines sont mises en vérification.')}</p>
+    const uploadMarkup = canUpload ? `<p class="graduate-muted">${tr(bridge, canReview ? 'اختر حتى 500 صورة للدفعة. تُرفع الصور مباشرة إلى Cloudinary كأصول authenticated، وتُحلل الوجوه في المتصفح. صلاحية الرفع لا تمنح صلاحية المراجعة.' : 'هذه صلاحية رفع محدودة: يمكنك رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة، ولا يمكنك مراجعة المطابقات أو إدارة مسؤولي الألبوم.', canReview ? 'Sélectionnez jusqu’à 500 photos par lot. Les originaux sont téléversés vers Cloudinary en accès authenticated et les visages sont analysés dans le navigateur. Le droit de téléversement ne donne pas le droit de vérification.' : 'Ce rôle est limité au téléversement : vous pouvez envoyer des photos, reprendre vos lots et réessayer le nettoyage, mais vous ne pouvez ni vérifier les correspondances ni gérer les responsables.')}</p>
       <label>${tr(bridge, 'صور الدفعة', 'Photos de la promotion')}<input id="graduationPhotoFiles" class="graduate-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple></label>
       <div class="graduate-actions"><button type="button" class="btn btn-primary btn-sm" id="graduationPhotoUpload">${tr(bridge, 'بدء رفع الدفعة', 'Démarrer le téléversement')}</button><button type="button" class="btn btn-ghost btn-sm" id="graduationPhotoRetry" hidden>${tr(bridge, 'إعادة محاولة الصور الفاشلة', 'Réessayer les photos échouées')}</button></div>
-      <div class="graduation-progress" aria-hidden="true"><span id="graduationPhotoOverallProgress" style="width:0%"></span></div><p id="graduationPhotoUploadStatus" class="graduation-status-line" aria-live="polite"></p>
-      <div id="graduationPhotoUploadRows" class="graduation-upload-list"></div><hr><h4>${tr(bridge, 'الدفعات الأخيرة', 'Lots récents')}</h4><div data-batch-list class="graduation-batch-list"></div><hr><h4>${tr(bridge, 'مراجعة المطابقات غير المؤكدة', 'Vérification des correspondances incertaines')}</h4><div data-review-list class="graduation-review-list"></div>`;
+      <div class="graduation-progress" aria-hidden="true"><span id="graduationPhotoOverallProgress" style="width:0%"></span></div><p id="graduationPhotoUploadStatus" class="graduation-status-line" aria-live="polite"></p><div id="graduationPhotoUploadRows" class="graduation-upload-list"></div><hr><h4>${tr(bridge, 'الدفعات الأخيرة', 'Lots récents')}</h4><div data-batch-list class="graduation-batch-list"></div>` : '';
+    const uploaderMarkup = canReview ? `<hr><h4>${tr(bridge, 'مسؤول رفع الألبوم', 'Responsable du téléversement')}</h4><p class="graduate-muted">${tr(bridge, 'عيّن حساباً مسجلاً لرفع صور هذه الدفعة فقط. هذا الدور لا يتيح المالية أو المراجعة أو إدارة الحسابات.', 'Désignez un compte existant pour téléverser les photos de cette promotion uniquement. Ce rôle ne donne accès ni aux finances, ni à la vérification, ni à la gestion des comptes.')}</p><label>${tr(bridge, 'البريد الإلكتروني للحساب', 'E-mail du compte')}<input class="input" type="email" id="graduationPhotoUploaderEmail" autocomplete="email" placeholder="name@example.com"></label><div class="graduate-actions"><button type="button" class="btn btn-primary btn-sm" id="graduationPhotoAssignUploader">${tr(bridge, 'تعيين مسؤول الرفع', 'Désigner le responsable')}</button></div><div data-uploader-list class="graduation-batch-list"></div>` : '';
+    const reviewMarkup = canReview ? `<hr><h4>${tr(bridge, 'مراجعة المطابقات غير المؤكدة', 'Vérification des correspondances incertaines')}</h4><div data-review-list class="graduation-review-list"></div>` : '';
+    card.innerHTML = `<h4>${tr(bridge, canReview ? 'إدارة ألبوم صور التخرج' : 'رفع صور التخرج', canReview ? 'Gestion de l’album de fin d’études' : 'Téléverser les photos de fin d’études')}</h4>${uploadMarkup}${uploaderMarkup}${reviewMarkup}`;
     stack.prepend(card);
     const filesInput = card.querySelector('#graduationPhotoFiles');
     const uploadButton = card.querySelector('#graduationPhotoUpload');
@@ -470,74 +549,136 @@
     let batchId = null;
     let canResumeBatch = false;
     let running = false;
-    const manager = true;
-    const updateOverall = () => {
-      const done = queue.filter((ctx) => ctx.done).length;
-      progressBar.style.width = `${queue.length ? Math.round(done * 100 / queue.length) : 0}%`;
-      retryButton.hidden = running || !queue.some((ctx) => !ctx.done);
+    let resumeBatch = () => {};
+    const refreshAdminData = () => loadAdminData(bridge, card, canUpload, canReview, resumeBatch, cleanupBatch);
+    const cleanupBatch = async (id, button = null) => {
+      if (!UUID_RE.test(String(id || ''))) return;
+      if (button) button.disabled = true;
+      try {
+        const result = await apiPost(bridge, '/api/public/graduate-photos/cleanup-unmatched', { promotion_id: bridge.tenant.id, batch_id: id }).catch((error) => error);
+        const message = cleanupResultMessage(bridge, result);
+        if (status) status.textContent = message;
+        const hasFailure = result?.ok === false || Number(result?.failed) > 0 || Number(result?.recording_failed) > 0;
+        notify(bridge, message, hasFailure ? 'err' : 'info');
+      } catch (error) {
+        const message = cleanupResultMessage(bridge, { error: error.message });
+        if (status) status.textContent = message;
+        notify(bridge, message, 'err');
+      } finally {
+        if (button) button.disabled = false;
+        await refreshAdminData();
+      }
     };
-    const buildRows = (files) => {
-      const list = card.querySelector('#graduationPhotoUploadRows'); list.replaceChildren();
-      queue = files.map((file, index) => {
-        const row = document.createElement('div'); row.className = 'graduation-upload-row';
-        row.innerHTML = `<b>${index + 1}. ${esc(file.name)}</b><div data-photo-row-status class="graduation-status-line">${tr(bridge, 'بانتظار الرفع', 'En attente')}</div><progress max="100" value="0"></progress>`;
-        list.appendChild(row); return { file, row, done: false, analysis: null, cloudAsset: null, assetId: null };
-      });
-    };
-    const processQueue = async (items) => {
-      if (running) return;
-      running = true; uploadButton.disabled = true; filesInput.disabled = true; retryButton.hidden = true;
-      const worker = async () => {
-        while (items.length) {
-          const ctx = items.shift();
-          try { await runPhotoAttempt(bridge, ctx, batchId, bridge.tenant.id); }
-          catch (error) { updateRow(ctx, `${tr(bridge, 'فشل', 'Échec')}: ${error.message}`, 0); ctx.done = false; }
-          updateOverall();
+    if (canReview) {
+      const uploaderList = card.querySelector('[data-uploader-list]');
+      const loadUploaders = async () => {
+        if (!uploaderList) return;
+        try {
+          const rows = await rpc(bridge, 'list_graduation_photo_uploaders', { _promotion_id: bridge.tenant.id });
+          uploaderList.innerHTML = rows?.length ? rows.map((user) => `<div class="graduation-batch-row"><b>${esc(user.full_name || user.email || user.user_id)}</b><br><span class="graduate-muted">${esc(user.email || '')} · ${user.is_active ? tr(bridge, 'نشط', 'Actif') : tr(bridge, 'غير نشط', 'Inactif')}</span>${user.is_active ? `<div class="graduate-actions"><button type="button" class="btn btn-ghost btn-sm" data-remove-uploader="${esc(user.user_id)}">${tr(bridge, 'إلغاء صلاحية الرفع', 'Retirer le droit de téléversement')}</button></div>` : ''}</div>`).join('') : `<p class="graduate-muted">${tr(bridge, 'لم يُعيّن مسؤول رفع لهذا الألبوم بعد.', 'Aucun responsable de téléversement n’a encore été désigné.')}</p>`;
+          uploaderList.querySelectorAll('[data-remove-uploader]').forEach((button) => button.addEventListener('click', async () => {
+            button.disabled = true;
+            try { await rpc(bridge, 'remove_graduation_photo_uploader', { _promotion_id: bridge.tenant.id, _user_id: button.dataset.removeUploader }); notify(bridge, tr(bridge, 'أُلغيت صلاحية مسؤول الرفع.', 'Le droit de téléversement a été retiré.'), 'success'); await loadUploaders(); }
+            catch (error) { button.disabled = false; notify(bridge, error.message, 'err'); }
+          }));
+        } catch (error) {
+          uploaderList.textContent = tr(bridge, `تعذر تحميل قائمة مسؤولي الرفع: ${error.message}`, `Impossible de charger la liste des responsables : ${error.message}`);
         }
       };
-      await Promise.all(Array.from({ length: Math.min(3, items.length || 1) }, worker));
-      running = false; uploadButton.disabled = false; filesInput.disabled = false;
-      const successful = queue.filter((ctx) => ctx.done).length;
-      status.textContent = `${tr(bridge, 'اكتمل تسجيل', 'Enregistrées')} ${successful} / ${queue.length} ${tr(bridge, 'صورة. جارٍ حفظ حالة الدفعة…', 'photos. Enregistrement de l’état du lot…')}`;
-      try {
-        const final = await rpc(bridge, 'finalize_graduation_photo_batch', { _promotion_id: bridge.tenant.id, _batch_id: batchId });
-        canResumeBatch = final.status !== 'complete';
-        status.textContent = `${tr(bridge, 'الدفعة', 'Lot')} ${final.status}: ${final.uploaded}/${final.expected} · ${tr(bridge, 'صور مؤكدة', 'photos confirmées')} ${final.confirmed_photos} · ${tr(bridge, 'مطابقات للمراجعة', 'correspondances à vérifier')} ${final.review_matches}`;
-        if (final.status === 'complete') await apiPost(bridge, '/api/public/push/graduate-status', { promotion_id: bridge.tenant.id, event: 'photos_ready', batch_id: batchId }).catch(() => null);
-      } catch (error) { status.textContent = `${tr(bridge, 'تعذر إنهاء الدفعة', 'Impossible de finaliser le lot')}: ${error.message}`; }
-      updateOverall();
-      await loadAdminData(bridge, card, manager, resumeBatch);
-    };
-    uploadButton.addEventListener('click', async () => {
-      const files = Array.from(filesInput.files || []);
-      if (!files.length || files.length > MAX_FILES) return notify(bridge, tr(bridge, 'اختر من صورة واحدة إلى 500 صورة فقط.', 'Sélectionnez de 1 à 500 photos.'), 'err');
-      const invalid = files.find((file) => !fileImageType(file) || file.size < 1 || file.size > MAX_FILE_SIZE);
-      if (invalid) return notify(bridge, `${invalid.name}: ${tr(bridge, 'الملف غير مدعوم أو يتجاوز 25 ميغابايت. الأنواع المقبولة JPG وPNG وWEBP.', 'format non pris en charge ou fichier supérieur à 25 Mo. Formats : JPG, PNG et WEBP.')}`, 'err');
-      uploadButton.disabled = true;
-      try {
-        if (!batchId || !canResumeBatch) {
-          batchId = await rpc(bridge, 'create_graduation_photo_batch', { _promotion_id: bridge.tenant.id, _expected_count: files.length });
-          canResumeBatch = true;
-          if (!UUID_RE.test(String(batchId))) throw new Error('INVALID_BATCH_ID');
-        }
-        buildRows(files); status.textContent = `${tr(bridge, 'الدفعة', 'Lot')} ${batchId.slice(0, 8)} · ${files.length} ${tr(bridge, 'صورة', 'photos')}`;
-        filesInput.value = '';
-        await processQueue([...queue]);
-      } catch (error) { uploadButton.disabled = false; status.textContent = error.message; notify(bridge, error.message, 'err'); }
-    });
-    retryButton.addEventListener('click', async () => {
-      if (!batchId) return;
-      const failed = queue.filter((ctx) => !ctx.done);
-      await processQueue([...failed]);
-    });
-    const resumeBatch = (id) => {
-      if (!UUID_RE.test(String(id || '')) || running) return;
-      batchId = id; canResumeBatch = true; queue = []; card.querySelector('#graduationPhotoUploadRows').replaceChildren();
-      status.textContent = `${tr(bridge, 'تم اختيار الدفعة', 'Lot sélectionné')} ${id.slice(0, 8)}. ${tr(bridge, 'أعد اختيار الصور التي تريد استكمالها، ويفضل اختيار الملفات الأصلية نفسها.', 'Sélectionnez à nouveau les photos à reprendre, de préférence les fichiers originaux.')}`;
-      uploadButton.textContent = tr(bridge, 'رفع / استكمال هذه الدفعة', 'Téléverser / reprendre ce lot');
-      filesInput.focus();
-    };
-    await loadAdminData(bridge, card, manager, resumeBatch);
+      card.querySelector('#graduationPhotoAssignUploader')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        const input = card.querySelector('#graduationPhotoUploaderEmail');
+        const email = String(input?.value || '').trim();
+        if (!email) return notify(bridge, tr(bridge, 'أدخل بريد حساب مسجل في المنصة.', 'Saisissez l’e-mail d’un compte déjà inscrit.'), 'err');
+        button.disabled = true;
+        try {
+          await rpc(bridge, 'assign_graduation_photo_uploader', { _promotion_id: bridge.tenant.id, _email: email });
+          input.value = '';
+          notify(bridge, tr(bridge, 'تم تعيين مسؤول رفع محدود لهذا الألبوم فقط.', 'Un responsable de téléversement limité à cet album a été désigné.'), 'success');
+          await loadUploaders();
+        } catch (error) { notify(bridge, error.message, 'err'); }
+        finally { button.disabled = false; }
+      });
+      void loadUploaders();
+    }
+    if (canUpload) {
+      const updateOverall = () => {
+        const done = queue.filter((ctx) => ctx.done).length;
+        progressBar.style.width = `${queue.length ? Math.round(done * 100 / queue.length) : 0}%`;
+        retryButton.hidden = running || !queue.some((ctx) => !ctx.done);
+      };
+      const buildRows = (files) => {
+        const list = card.querySelector('#graduationPhotoUploadRows'); list.replaceChildren();
+        queue = files.map((file, index) => {
+          const row = document.createElement('div'); row.className = 'graduation-upload-row';
+          row.innerHTML = `<b>${index + 1}. ${esc(file.name)}</b><div data-photo-row-status class="graduation-status-line">${tr(bridge, 'بانتظار الرفع', 'En attente')}</div><progress max="100" value="0"></progress>`;
+          list.appendChild(row); return { file, row, done: false, analysis: null, cloudAsset: null, assetId: null };
+        });
+      };
+      const processQueue = async (items) => {
+        if (running) return;
+        running = true; uploadButton.disabled = true; filesInput.disabled = true; retryButton.hidden = true;
+        const worker = async () => {
+          while (items.length) {
+            const ctx = items.shift();
+            try { await runPhotoAttempt(bridge, ctx, batchId, bridge.tenant.id); }
+            catch (error) { updateRow(ctx, `${tr(bridge, 'فشل', 'Échec')}: ${error.message}`, 0); ctx.done = false; }
+            updateOverall();
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(3, items.length || 1) }, worker));
+        running = false; uploadButton.disabled = false; filesInput.disabled = false;
+        const successful = queue.filter((ctx) => ctx.done).length;
+        status.textContent = `${tr(bridge, 'اكتمل تسجيل', 'Enregistrées')} ${successful} / ${queue.length} ${tr(bridge, 'صورة. جارٍ حفظ حالة الدفعة…', 'photos. Enregistrement de l’état du lot…')}`;
+        try {
+          const final = await rpc(bridge, 'finalize_graduation_photo_batch', { _promotion_id: bridge.tenant.id, _batch_id: batchId });
+          canResumeBatch = final.status !== 'complete';
+          status.textContent = `${tr(bridge, 'الدفعة', 'Lot')} ${final.status}: ${final.uploaded}/${final.expected} · ${tr(bridge, 'صور مؤكدة', 'photos confirmées')} ${final.confirmed_photos} · ${tr(bridge, 'مطابقات للمراجعة', 'correspondances à vérifier')} ${final.review_matches}`;
+          if (final.status === 'complete') {
+            const [delivery, cleanup] = await Promise.all([
+              apiPost(bridge, '/api/public/push/graduate-status', { promotion_id: bridge.tenant.id, event: 'photos_ready', batch_id: batchId }).catch((error) => error),
+              Number(final.queued_for_deletion) > 0
+                ? apiPost(bridge, '/api/public/graduate-photos/cleanup-unmatched', { promotion_id: bridge.tenant.id, batch_id: batchId }).catch((error) => error)
+                : Promise.resolve(null),
+            ]);
+            status.textContent += ` · ${pushDeliveryMessage(bridge, delivery)}`;
+            if (cleanup) status.textContent += ` · ${cleanupResultMessage(bridge, cleanup)}`;
+          }
+        } catch (error) { status.textContent = `${tr(bridge, 'تعذر إنهاء الدفعة', 'Impossible de finaliser le lot')}: ${error.message}`; }
+        updateOverall();
+        await refreshAdminData();
+      };
+      uploadButton.addEventListener('click', async () => {
+        const files = Array.from(filesInput.files || []);
+        if (!files.length || files.length > MAX_FILES) return notify(bridge, tr(bridge, 'اختر من صورة واحدة إلى 500 صورة فقط.', 'Sélectionnez de 1 à 500 photos.'), 'err');
+        const invalid = files.find((file) => !fileImageType(file) || file.size < 1 || file.size > MAX_FILE_SIZE);
+        if (invalid) return notify(bridge, `${invalid.name}: ${tr(bridge, 'الملف غير مدعوم أو يتجاوز 25 ميغابايت. الأنواع المقبولة JPG وPNG وWEBP.', 'format non pris en charge ou fichier supérieur à 25 Mo. Formats : JPG, PNG et WEBP.')}`, 'err');
+        uploadButton.disabled = true;
+        try {
+          if (!batchId || !canResumeBatch) {
+            batchId = await rpc(bridge, 'create_graduation_photo_batch', { _promotion_id: bridge.tenant.id, _expected_count: files.length });
+            canResumeBatch = true;
+            if (!UUID_RE.test(String(batchId))) throw new Error('INVALID_BATCH_ID');
+          }
+          buildRows(files); status.textContent = `${tr(bridge, 'الدفعة', 'Lot')} ${batchId.slice(0, 8)} · ${files.length} ${tr(bridge, 'صورة', 'photos')}`;
+          filesInput.value = '';
+          await processQueue([...queue]);
+        } catch (error) { uploadButton.disabled = false; status.textContent = error.message; notify(bridge, error.message, 'err'); }
+      });
+      retryButton.addEventListener('click', async () => {
+        if (!batchId) return;
+        const failed = queue.filter((ctx) => !ctx.done);
+        await processQueue([...failed]);
+      });
+      resumeBatch = (id) => {
+        if (!UUID_RE.test(String(id || '')) || running) return;
+        batchId = id; canResumeBatch = true; queue = []; card.querySelector('#graduationPhotoUploadRows').replaceChildren();
+        status.textContent = `${tr(bridge, 'تم اختيار الدفعة', 'Lot sélectionné')} ${id.slice(0, 8)}. ${tr(bridge, 'أعد اختيار الصور التي تريد استكمالها، ويفضل اختيار الملفات الأصلية نفسها.', 'Sélectionnez à nouveau les photos à reprendre, de préférence les fichiers originaux.')}`;
+        uploadButton.textContent = tr(bridge, 'رفع / استكمال هذه الدفعة', 'Téléverser / reprendre ce lot');
+        filesInput.focus();
+      };
+    }
+    await refreshAdminData();
   }
 
   async function mountPlatformToggle(bridge, stack) {

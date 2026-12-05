@@ -62,17 +62,17 @@ async function deliver(
   build: (subscription: TargetSubscription, french: boolean) => Built,
   label: string,
 ): Promise<Response> {
-  if (!subscriptions.length) return json({ ok: true, total: 0, sent: 0, failed: 0 });
+  if (!subscriptions.length) return json({ ok: true, delivery: "no_subscription", delivered: false, total: 0, sent: 0, failed: 0 });
 
   const vapid = await readVapidEnv();
   if (!vapid) {
-    return json({ ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    return json({ ok: false, delivery: "configuration_error", delivered: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
   }
   try {
     await assertVapidUsable(vapid);
   } catch (error) {
     console.error("[Push] invalid VAPID keys for", label, error instanceof Error ? error.message : "unknown");
-    return json({ ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    return json({ ok: false, delivery: "configuration_error", delivered: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
   }
 
   const origin = new URL(request.url).origin;
@@ -118,8 +118,11 @@ async function deliver(
   console.log(
     `[Push] ${label} promotion=${promotionId} devices=${subscriptions.length} sent=${sent} failed=${failed} expired=${goneIds.length}${subscriptions[0] ? ` endpoint=${endpointLabel(subscriptions[0].endpoint)}` : ""}`,
   );
+  const delivery = sent > 0 ? (failed > 0 ? "partial" : "sent")
+    : failed > 0 ? "failed"
+      : goneIds.length > 0 ? "expired_subscription" : "no_subscription";
   return json(
-    { ok: failed === 0, total: subscriptions.length, sent, failed, removed: goneIds.length },
+    { ok: failed === 0, delivery, delivered: sent > 0, total: subscriptions.length, sent, failed, removed: goneIds.length },
     failed === subscriptions.length ? 502 : 200,
   );
 }
@@ -234,7 +237,7 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           }
           // منع تكرار الإشعار لنفس الطلب (استدعاءات مكررة)
           const lastSent = recentSubmitted.get(pending.id);
-          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS) return json({ ok: true, total: 0, sent: 0, failed: 0, duplicate: true });
+          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS) return json({ ok: true, delivery: "duplicate", delivered: false, total: 0, sent: 0, failed: 0, duplicate: true });
           recentSubmitted.set(pending.id, Date.now());
           if (recentSubmitted.size > 500) recentSubmitted.clear();
 
@@ -260,24 +263,35 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
               .filter((id): id is string => !!id);
           }
           const subscriptions = await subscriptionsForUsers([...new Set(recipients)], promotionId, headers);
-          if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          if (subscriptions === null) {
+            recentSubmitted.delete(pending.id);
+            return json({ ok: false, delivery: "lookup_error", delivered: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          }
 
           const who = [account.full_name, account.registration_number].filter(Boolean).join(" — ");
-          return deliver(
-            request,
-            promotionId,
-            subscriptions,
-            headers,
-            (_subscription, french) => ({
-              id: pending.id,
-              title: french ? "Nouvelle demande d’adhésion" : "طلب اشتراك مالي جديد",
-              body: french
-                ? `${who || "Un diplômé"} a envoyé une demande de vérification de paiement.`
-                : `${who || "خريج"} أرسل طلب تحقق من الاشتراك. يرجى مراجعته.`,
-              lang: french ? "fr" : "ar",
-            }),
-            "finance-new-request",
-          );
+          try {
+            const response = await deliver(
+              request,
+              promotionId,
+              subscriptions,
+              headers,
+              (_subscription, french) => ({
+                id: pending.id,
+                title: french ? "Nouvelle demande d’adhésion" : "طلب اشتراك مالي جديد",
+                body: french
+                  ? `${who || "Un diplômé"} a envoyé une demande de vérification de paiement.`
+                  : `${who || "خريج"} أرسل طلب تحقق من الاشتراك. يرجى مراجعته.`,
+                lang: french ? "fr" : "ar",
+              }),
+              "finance-new-request",
+            );
+            const outcome = await response.clone().json().catch(() => ({})) as { sent?: number };
+            if (Number(outcome.sent || 0) === 0) recentSubmitted.delete(pending.id);
+            return response;
+          } catch (error) {
+            recentSubmitted.delete(pending.id);
+            throw error;
+          }
         }
 
         /* ===== قرار مسؤول المالية/المشرف الرئيسي ← الخريج ===== */

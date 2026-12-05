@@ -75,6 +75,29 @@ export function canManagePromotion(caller: AuthedCaller, promotionId: string | n
   return !!promotionId && caller.admin.promotion_id === promotionId;
 }
 
+/** يتحقق من صلاحية رفع الألبوم من قاعدة البيانات، مع فشل مغلق عند تعذر التحقق. */
+export async function canUploadGraduationPhotos(
+  token: string,
+  promotionId: string,
+): Promise<boolean | null> {
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/can_upload_graduation_photos`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ _promotion_id: promotionId }),
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    return (await response.json()) === true;
+  } catch {
+    return null;
+  }
+}
+
 /** قراءة متغيّر بيئة من الخادم (Node / Vercel / Nitro). */
 export function serverEnv(name: string): string | undefined {
   const g = globalThis as unknown as Record<string, unknown>;

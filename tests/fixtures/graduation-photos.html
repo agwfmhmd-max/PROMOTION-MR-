@@ -19,16 +19,17 @@
       const enabled = mode !== 'disabled' && mode !== 'platform';
       const mock = window.__graduationPhotoMock = {
         mode, promotionId, batchId, accountId, userId, photoId, matchId,
-        enabled, createCalls: [], signCalls: [], reserveCalls: [], cloudinaryCalls: [],
+        enabled, uploadAllowed: mode === 'all' || mode === 'uploader-only' || mode === 'cleanup-partial' || mode === 'cleanup-unavailable' || mode.startsWith('push-'), createCalls: [], signCalls: [], reserveCalls: [], cloudinaryCalls: [], cleanupCalls: [],
         recordCalls: [], finalizeCalls: [], rpcCalls: [], apiCalls: [], reviewCalls: [],
-        notifications: [], tracks: [], realtimeCallbacks: [], publishedPhotos: [], photoQueries: 0, managerAllowed: mode !== 'platform' && mode !== 'dept-admin', enrolled: false,
-        batch: null, failFirstRecord: true, reviewDone: false, toggleCalls: [],
+        notifications: [], tracks: [], realtimeCallbacks: [], publishedPhotos: [], photoQueries: 0, managerAllowed: mode !== 'platform' && mode !== 'dept-admin' && mode !== 'uploader-only', enrolled: false,
+        batch: null, failFirstRecord: mode === 'all', reviewDone: false, toggleCalls: [],
       };
       const session = { access_token: 'offline-test-token', user: { id: userId } };
       const noError = (data) => ({ data, error: null });
       const rpcHandler = async (name, args = {}) => {
         mock.rpcCalls.push({ name, args });
         if (name === 'can_manage_graduate_role') return noError(mock.managerAllowed);
+        if (name === 'can_upload_graduation_photos') return noError(mock.uploadAllowed);
         if (name === 'platform_list_graduation_photo_promotions') {
           return noError(mode === 'platform' ? [{ promotion_id: promotionId, promotion_number: 77, promotion_name: 'دفعة اختبار', enabled: false }] : []);
         }
@@ -85,7 +86,7 @@
             mock.publishedPhotos = [{ photo_id: photoId, public_id: `graduation_photos/${promotionId}/${batchId}/77777777-7777-4777-8777-777777777777`, format: 'jpg', version: 9, created_at: '2026-12-04T00:00:00.000Z' }];
             mock.realtimeCallbacks.forEach((callback) => callback({ new: { user_id: userId, url: `?graduate=1&graduation-batch=${batchId}` } }));
           }
-          return noError({ ok: true, batch_id: batchId, uploaded: mock.batch?.uploaded || 0, expected: mock.batch?.expected || 0, failed: Math.max(0, (mock.batch?.expected || 0) - (mock.batch?.uploaded || 0)), confirmed_photos: mock.batch?.uploaded || 0, review_matches: 1, notified_users: 1, status: mock.batch?.status || 'partial' });
+          return noError({ ok: true, batch_id: batchId, uploaded: mock.batch?.uploaded || 0, expected: mock.batch?.expected || 0, failed: Math.max(0, (mock.batch?.expected || 0) - (mock.batch?.uploaded || 0)), confirmed_photos: mock.batch?.uploaded || 0, review_matches: 1, notified_users: 1, queued_for_deletion: mock.batch?.status === 'complete' ? 1 : 0, status: mock.batch?.status || 'partial' });
         }
         if (name === 'review_graduation_photo_match') {
           mock.reviewCalls.push(args);
@@ -136,7 +137,19 @@
           return new Response(JSON.stringify({ ok: true, cloud_name: 'offline-test', api_key: 'offline-key', public_id: publicId, timestamp: 1, type: 'authenticated', overwrite: true, signature: 'offline-signature' }), { status: 200, headers: { 'content-type': 'application/json' } });
         }
         if (path.endsWith('/asset')) return new Response(JSON.stringify({ ok: true, url: 'https://offline.invalid/signed-photo', expires_at: 9999999999 }), { status: 200, headers: { 'content-type': 'application/json' } });
-        if (path.endsWith('/push/graduate-status')) return new Response(JSON.stringify({ ok: true, sent: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+        if (path.endsWith('/push/graduate-status')) {
+          if (mode === 'push-none') return new Response(JSON.stringify({ ok: true, delivery: 'no_subscription', delivered: false, total: 0, sent: 0, failed: 0 }), { status: 200, headers: { 'content-type': 'application/json' } });
+          if (mode === 'push-expired') return new Response(JSON.stringify({ ok: true, delivery: 'expired_subscription', delivered: false, total: 1, sent: 0, failed: 0, removed: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+          if (mode === 'push-failed') return new Response(JSON.stringify({ ok: false, delivery: 'failed', delivered: false, total: 1, sent: 0, failed: 1 }), { status: 502, headers: { 'content-type': 'application/json' } });
+          if (mode === 'push-duplicate') return new Response(JSON.stringify({ ok: true, delivery: 'duplicate', delivered: false, total: 0, sent: 0, failed: 0, duplicate: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+          return new Response(JSON.stringify({ ok: true, delivery: 'sent', delivered: true, total: 1, sent: 1, failed: 0 }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        if (path.endsWith('/cleanup-unmatched')) {
+          mock.cleanupCalls.push(body);
+          if (mode === 'cleanup-unavailable') return new Response(JSON.stringify({ ok: false, error: 'CLEANUP_STATE_UNAVAILABLE' }), { status: 503, headers: { 'content-type': 'application/json' } });
+          if (mode === 'cleanup-partial') return new Response(JSON.stringify({ ok: true, claimed: 50, deleted: 50, failed: 0, recorded: 50, complete: false, state: { pending: 7, processing: 0, failed: 0 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+          return new Response(JSON.stringify({ ok: true, claimed: 1, deleted: 1, failed: 0, recorded: 1, complete: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
         return new Response(JSON.stringify({ ok: false, error: 'UNEXPECTED_TEST_API' }), { status: 404, headers: { 'content-type': 'application/json' } });
       };
       Object.defineProperty(navigator, 'mediaDevices', {
@@ -216,6 +229,42 @@
             assert(!document.querySelector('#graduationPhotoManagerCard') && mock.enabled, 'platform_admin_does_not_gain_batch_head_upload_rights');
             assert(select.value === mock.promotionId, 'toggle_selects_explicit_promotion');
           }
+        } else if (mock.mode === 'uploader-only') {
+          const mounted = await waitFor(() => document.querySelector('#graduationPhotoManagerCard'));
+          assert(mounted && document.querySelector('#graduationPhotoFiles'), 'assigned_uploader_can_upload');
+          assert(!document.querySelector('[data-review-list]') && !document.querySelector('#graduationPhotoAssignUploader'), 'assigned_uploader_cannot_review_or_assign');
+          mock.setFiles(document.querySelector('#graduationPhotoFiles'), [mock.makeFile()]);
+          document.querySelector('#graduationPhotoUpload').click();
+          const complete = await waitFor(() => mock.batch?.status === 'complete');
+          assert(complete && mock.createCalls.length === 1 && mock.cleanupCalls.length === 1, 'assigned_uploader_batch_completes_and_cleanup_is_attempted');
+          assert(!document.querySelector('[data-review-confirm]'), 'assigned_uploader_never_sees_review_queue');
+        } else if (mock.mode.startsWith('push-')) {
+          const mounted = await waitFor(() => document.querySelector('#graduationPhotoManagerCard'));
+          assert(mounted, 'push_delivery_test_manager_card_mounted');
+          mock.setFiles(document.querySelector('#graduationPhotoFiles'), [mock.makeFile()]);
+          document.querySelector('#graduationPhotoUpload').click();
+          await waitFor(() => mock.batch?.status === 'complete');
+          const line = document.querySelector('#graduationPhotoUploadStatus')?.textContent || '';
+          const expected = mock.mode === 'push-none' ? line.includes('لا يوجد جهاز مشترك')
+            : mock.mode === 'push-expired' ? line.includes('منتهي أو غير متاح')
+              : mock.mode === 'push-failed' ? line.includes('فشل إرسال Push')
+                : mock.mode === 'push-duplicate' ? line.includes('منع النظام إعادة إرسال')
+                  : line.includes('أُرسل Push إلى جهاز مشترك');
+          assert(expected, `${mock.mode}_status_is_truthful`);
+        } else if (mock.mode === 'cleanup-partial') {
+          const mounted = await waitFor(() => document.querySelector('#graduationPhotoManagerCard'));
+          assert(mounted, 'cleanup_partial_manager_card_mounted');
+          mock.setFiles(document.querySelector('#graduationPhotoFiles'), [mock.makeFile()]);
+          document.querySelector('#graduationPhotoUpload').click();
+          const partial = await waitFor(() => (document.querySelector('#graduationPhotoUploadStatus')?.textContent || '').includes('ما زال 7'));
+          assert(partial, 'partial_cleanup_reports_remaining_queue_without_claiming_completion');
+        } else if (mock.mode === 'cleanup-unavailable') {
+          const mounted = await waitFor(() => document.querySelector('#graduationPhotoManagerCard'));
+          assert(mounted, 'cleanup_unavailable_manager_card_mounted');
+          mock.setFiles(document.querySelector('#graduationPhotoFiles'), [mock.makeFile()]);
+          document.querySelector('#graduationPhotoUpload').click();
+          const unavailable = await waitFor(() => (document.querySelector('#graduationPhotoUploadStatus')?.textContent || '').includes('تعذر تنفيذ التنظيف'));
+          assert(unavailable && !document.querySelector('#graduationPhotoUploadStatus')?.textContent.includes('اكتمل التنظيف'), 'cleanup_error_never_reports_false_completion');
         } else {
           const mounted = await waitFor(() => document.querySelector('#graduateGraduationPhotosCard') && document.querySelector('#graduationPhotoManagerCard'));
           assert(mounted, 'enabled_feature_mounts_graduate_and_manager_cards');
@@ -265,6 +314,7 @@
             assert(completed && mock.createCalls.length === 1, 'resume_uses_existing_batch_instead_of_creating_new_one');
             assert(mock.signCalls.length === 2 && mock.signCalls[0].asset_id === mock.signCalls[1].asset_id && mock.signCalls[0].asset_id === firstAssetId && mock.reserveCalls[1]?.duplicate === true, 'same_original_file_reuses_idempotent_upload_ticket');
             assert(mock.cloudinaryCalls.length === 2 && mock.recordCalls.length === 2 && mock.finalizeCalls.length === 2, 'cloudinary_upload_record_retry_and_finalization_exercised');
+            assert(mock.cleanupCalls.length === 1 && mock.cleanupCalls[0].batch_id === mock.batchId, 'completed_batch_attempts_unmatched_cleanup');
             const galleryVisible = await waitFor(() => document.querySelector(`.graduation-gallery-item[data-photo-id="${mock.photoId}"] img`));
             const galleryImage = document.querySelector(`.graduation-gallery-item[data-photo-id="${mock.photoId}"] img`);
             assert(galleryVisible && galleryImage?.src === 'https://offline.invalid/signed-photo' && mock.photoQueries > 1, 'published_confirmed_photo_appears_automatically_without_manual_reload');

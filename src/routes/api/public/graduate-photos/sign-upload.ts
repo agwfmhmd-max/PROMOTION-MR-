@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/iscae-config";
-import { canManagePromotion, authenticateCaller, fetchPromotion, json } from "@/lib/iscae-server";
+import { canUploadGraduationPhotos, authenticateCaller, fetchPromotion, json } from "@/lib/iscae-server";
 import { graduationCloudinaryConfig, signGraduationCloudinaryParams } from "@/lib/cloudinary-graduation";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -25,7 +25,11 @@ export const Route = createFileRoute("/api/public/graduate-photos/sign-upload")(
         if (!UUID_RE.test(promotionId) || !UUID_RE.test(batchId) || !UUID_RE.test(assetId)) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
-        if (!canManagePromotion(auth.caller, promotionId)) {
+        const canUpload = await canUploadGraduationPhotos(auth.token, promotionId);
+        if (canUpload === null) {
+          return json({ ok: false, error: "UPLOAD_PERMISSION_CHECK_UNAVAILABLE" }, 503);
+        }
+        if (!canUpload) {
           return json({ ok: false, error: "FORBIDDEN" }, 403);
         }
 

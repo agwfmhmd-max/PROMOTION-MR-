@@ -132,7 +132,7 @@ self.addEventListener("push", (event) => {
     dir: "auto",
     lang: payload.lang || "ar",
     tag: payload.tag || "promo-notif-" + (payload.id || Date.now()),
-    renotify: true,
+    renotify: false,
     requireInteraction: false,
     data: { url: payload.url || "./index.html", id: payload.id || null },
     vibrate: [120, 60, 120],
