@@ -20,7 +20,13 @@ async function signJwt(claims: Record<string, unknown>, secret: string): Promise
   const header = b64url(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payload = b64url(enc.encode(JSON.stringify(claims)));
   const body = `${header}.${payload}`;
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(body));
   return `${body}.${b64url(new Uint8Array(sig))}`;
 }
@@ -51,13 +57,23 @@ async function cachedRows(path: string, key: string): Promise<Row[]> {
 }
 
 function localHost(host: string): boolean {
-  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost");
+  return (
+    host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost")
+  );
 }
 
 function projectHost(host: string): boolean {
   const project = (serverEnv("VERCEL_PROJECT_NAME") ?? "iscae-promo-18").trim().toLowerCase();
-  const deployedUrl = (serverEnv("VERCEL_URL") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
-  const explicit = (serverEnv("TENANT_PLATFORM_HOST") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
+  const deployedUrl = (serverEnv("VERCEL_URL") ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0];
+  const explicit = (serverEnv("TENANT_PLATFORM_HOST") ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0];
   const known = new Set([
     `${project}.vercel.app`,
     "promotion-snowy.vercel.app",
@@ -67,7 +83,9 @@ function projectHost(host: string): boolean {
     ...(deployedUrl ? [deployedUrl] : []),
     ...(explicit ? [explicit] : []),
   ]);
-  return known.has(host) || (!!project && host.startsWith(`${project}-`) && host.endsWith(".vercel.app"));
+  return (
+    known.has(host) || (!!project && host.startsWith(`${project}-`) && host.endsWith(".vercel.app"))
+  );
 }
 
 function promotionSelector(value: string | null): { slug?: string; id?: string } | null {
@@ -81,7 +99,10 @@ function promotionSelector(value: string | null): { slug?: string; id?: string }
   return PROMO_SLUG_RE.test(v) ? { slug: v } : null;
 }
 
-async function promotionBySelector(selector: { slug?: string; id?: string } | null, key: string): Promise<Promotion | null> {
+async function promotionBySelector(
+  selector: { slug?: string; id?: string } | null,
+  key: string,
+): Promise<Promotion | null> {
   if (!selector) return null;
   const filter = selector.id
     ? `id=eq.${encodeURIComponent(selector.id)}`
@@ -102,10 +123,14 @@ async function promotionBySelector(selector: { slug?: string; id?: string } | nu
 }
 
 function requestHost(request: Request, url: URL): string {
-  const forwarded = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
+  const forwarded =
+    request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
   const first = forwarded.split(",")[0]?.trim() ?? url.host;
-  try { return new URL(`http://${first}`).hostname.toLowerCase().replace(/\.$/, ""); }
-  catch { return url.hostname.toLowerCase().replace(/\.$/, ""); }
+  try {
+    return new URL(`http://${first}`).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return url.hostname.toLowerCase().replace(/\.$/, "");
+  }
 }
 
 /**
@@ -117,10 +142,14 @@ export const Route = createFileRoute("/api/public/tenant-token")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const serviceKey = serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
+        const serviceKey =
+          serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         const jwtSecret = serverEnv("SUPABASE_JWT_SECRET");
         if (!serviceKey || !jwtSecret) {
-          return json({ error: "يلزم ضبط SUPABASE_SERVICE_ROLE_KEY وSUPABASE_JWT_SECRET في إعدادات الخادم." }, 503);
+          return json(
+            { error: "يلزم ضبط SUPABASE_SERVICE_ROLE_KEY وSUPABASE_JWT_SECRET في إعدادات الخادم." },
+            503,
+          );
         }
         try {
           const url = new URL(request.url);
@@ -129,7 +158,8 @@ export const Route = createFileRoute("/api/public/tenant-token")({
           const isProject = projectHost(host);
           const requestedValue = url.searchParams.get("promotion");
           const requestedSelector = promotionSelector(requestedValue);
-          if (requestedValue && !requestedSelector) return json({ error: "معرّف الدفعة غير صالح." }, 400);
+          if (requestedValue && !requestedSelector)
+            return json({ error: "معرّف الدفعة غير صالح." }, 400);
 
           /* تحقق الجلسة يبدأ فوراً بالتوازي مع البحث عن الدفعة (كانا متتابعين) */
           const authHeader = request.headers.get("authorization") ?? "";
@@ -148,7 +178,8 @@ export const Route = createFileRoute("/api/public/tenant-token")({
               serviceKey,
             );
             const row = byDomain[0];
-            if (row && typeof row["id"] === "string") promo = { ...row, number: Number(row["number"]) } as Promotion;
+            if (row && typeof row["id"] === "string")
+              promo = { ...row, number: Number(row["number"]) } as Promotion;
             if (!promo) return json({ error: "هذا النطاق غير مرتبط بجامعة أو دفعة." }, 404);
             if (requestedSelector) {
               const requestedPromo = await promotionBySelector(requestedSelector, serviceKey);
@@ -162,22 +193,27 @@ export const Route = createFileRoute("/api/public/tenant-token")({
             if (!promo) return json({ error: "هذه الدفعة غير موجودة." }, 404);
           }
 
-          if (!promo || typeof promo.id !== "string") return json({ error: "هذه الدفعة غير موجودة." }, 404);
+          if (!promo || typeof promo.id !== "string")
+            return json({ error: "هذه الدفعة غير موجودة." }, 404);
           const promotionId = promo.id;
           const promotionNumber = Number(promo.number);
 
           /* بيانات الجامعة تُجلب بالتوازي مع التحقق من المشرف */
           const institutionId = promo["institution_id"];
-          const institutionPromise: Promise<Row[]> = typeof institutionId === "string"
-            ? cachedRows(
-                `institutions?select=id,slug,name_ar,name_fr,short_name,logo_url&id=eq.${encodeURIComponent(institutionId)}&limit=1`,
-                serviceKey,
-              ).catch((error) => {
-                // Old ISCAE deployments remain usable during rollout, so a missing institutions table is ignored.
-                console.warn("[tenant-token] institution lookup skipped during migration rollout", error);
-                return [] as Row[];
-              })
-            : Promise.resolve([] as Row[]);
+          const institutionPromise: Promise<Row[]> =
+            typeof institutionId === "string"
+              ? cachedRows(
+                  `institutions?select=id,slug,name_ar,name_fr,short_name,logo_url&id=eq.${encodeURIComponent(institutionId)}&limit=1`,
+                  serviceKey,
+                ).catch((error) => {
+                  // Old ISCAE deployments remain usable during rollout, so a missing institutions table is ignored.
+                  console.warn(
+                    "[tenant-token] institution lookup skipped during migration rollout",
+                    error,
+                  );
+                  return [] as Row[];
+                })
+              : Promise.resolve([] as Row[]);
 
           let userId: string | null = null;
           let email = "";
@@ -197,7 +233,10 @@ export const Route = createFileRoute("/api/public/tenant-token")({
               serviceKey,
             );
             const admin = admins[0];
-            platform = email === PLATFORM_EMAIL && admin?.["is_platform"] === true && admin?.["role"] === "super_admin";
+            platform =
+              email === PLATFORM_EMAIL &&
+              admin?.["is_platform"] === true &&
+              admin?.["role"] === "super_admin";
             if (admin && !platform && admin["promotion_id"] !== promotionId) {
               return json({ error: "هذا الحساب غير مخوّل للدخول إلى هذه الدفعة." }, 403);
             }
@@ -208,25 +247,35 @@ export const Route = createFileRoute("/api/public/tenant-token")({
           if (institutions[0]) publicPromo = { ...promo, institution: institutions[0] };
 
           const now = Math.floor(Date.now() / 1000);
-          const token = await signJwt({
-            iss: `${SUPABASE_URL}/auth/v1`,
-            aud: authRole,
-            role: authRole,
-            ...(userId ? { sub: userId, email } : {}),
-            iat: now,
-            exp: now + 600,
-            app_metadata: {
-              promotion_id: promotionId,
-              promotion_number: promotionNumber,
-              promotion_slug: promo.slug ?? null,
-              institution_id: promo["institution_id"] ?? null,
-              is_platform: platform,
+          const token = await signJwt(
+            {
+              iss: `${SUPABASE_URL}/auth/v1`,
+              aud: authRole,
+              role: authRole,
+              ...(userId ? { sub: userId, email } : {}),
+              iat: now,
+              exp: now + 600,
+              app_metadata: {
+                promotion_id: promotionId,
+                promotion_number: promotionNumber,
+                promotion_slug: promo.slug ?? null,
+                institution_id: promo["institution_id"] ?? null,
+                is_platform: platform,
+              },
             },
-          }, jwtSecret);
-          return new Response(JSON.stringify({ token, promotion: publicPromo, expires_at: now + 600 }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
-          });
+            jwtSecret,
+          );
+          return new Response(
+            JSON.stringify({ token, promotion: publicPromo, expires_at: now + 600 }),
+            {
+              status: 200,
+              headers: {
+                "content-type": "application/json; charset=utf-8",
+                "cache-control": "no-store",
+                "x-content-type-options": "nosniff",
+              },
+            },
+          );
         } catch (error) {
           console.error("[tenant-token]", error);
           return json({ error: "تعذر تجهيز صلاحيات الدفعة." }, 503);

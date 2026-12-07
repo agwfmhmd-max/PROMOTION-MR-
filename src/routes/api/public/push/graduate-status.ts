@@ -15,7 +15,13 @@ import {
  *  - event = "reviewed" (الافتراضي): مسؤول المالية/المشرف الرئيسي قبل الطلب أو رفضه ← إشعار للخريج.
  * القبول والرفض نفسه محصور في قاعدة البيانات (review_subscription_request) بمسؤول المالية والمشرف الرئيسي فقط.
  */
-type Body = { promotion_id?: unknown; request_id?: unknown; event?: unknown; batch_id?: unknown; match_id?: unknown };
+type Body = {
+  promotion_id?: unknown;
+  request_id?: unknown;
+  event?: unknown;
+  batch_id?: unknown;
+  match_id?: unknown;
+};
 type ReviewedRequest = {
   id: string;
   promotion_id: string;
@@ -25,7 +31,12 @@ type ReviewedRequest = {
   rejection_reason: string | null;
   created_at?: string | null;
 };
-type GraduateAccount = { id?: string; user_id: string; full_name?: string | null; registration_number?: string | null };
+type GraduateAccount = {
+  id?: string;
+  user_id: string;
+  full_name?: string | null;
+  registration_number?: string | null;
+};
 type GraduateNotification = { id: string; title: string; body: string; url: string | null };
 type TargetSubscription = StoredPushSubscription & { lang: string | null; user_id?: string };
 type UserRow = { user_id: string | null };
@@ -62,17 +73,49 @@ async function deliver(
   build: (subscription: TargetSubscription, french: boolean) => Built,
   label: string,
 ): Promise<Response> {
-  if (!subscriptions.length) return json({ ok: true, delivery: "no_subscription", delivered: false, total: 0, sent: 0, failed: 0 });
+  if (!subscriptions.length)
+    return json({
+      ok: true,
+      delivery: "no_subscription",
+      delivered: false,
+      total: 0,
+      sent: 0,
+      failed: 0,
+    });
 
   const vapid = await readVapidEnv();
   if (!vapid) {
-    return json({ ok: false, delivery: "configuration_error", delivered: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    return json(
+      {
+        ok: false,
+        delivery: "configuration_error",
+        delivered: false,
+        error: "PUSH_CONFIGURATION_UNAVAILABLE",
+        total: subscriptions.length,
+        sent: 0,
+      },
+      503,
+    );
   }
   try {
     await assertVapidUsable(vapid);
   } catch (error) {
-    console.error("[Push] invalid VAPID keys for", label, error instanceof Error ? error.message : "unknown");
-    return json({ ok: false, delivery: "configuration_error", delivered: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    console.error(
+      "[Push] invalid VAPID keys for",
+      label,
+      error instanceof Error ? error.message : "unknown",
+    );
+    return json(
+      {
+        ok: false,
+        delivery: "configuration_error",
+        delivered: false,
+        error: "PUSH_CONFIGURATION_UNAVAILABLE",
+        total: subscriptions.length,
+        sent: 0,
+      },
+      503,
+    );
   }
 
   const origin = new URL(request.url).origin;
@@ -108,21 +151,39 @@ async function deliver(
 
   if (goneIds.length) {
     const deleteQuery = new URLSearchParams({ id: `in.(${goneIds.join(",")})` });
-    const deleteResponse = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?${deleteQuery.toString()}`, {
-      method: "DELETE",
-      headers: { ...headers, Prefer: "return=minimal" },
-    });
+    const deleteResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/push_subscriptions?${deleteQuery.toString()}`,
+      {
+        method: "DELETE",
+        headers: { ...headers, Prefer: "return=minimal" },
+      },
+    );
     if (!deleteResponse.ok) console.error("[Push] unable to remove expired subscriptions");
   }
 
   console.log(
     `[Push] ${label} promotion=${promotionId} devices=${subscriptions.length} sent=${sent} failed=${failed} expired=${goneIds.length}${subscriptions[0] ? ` endpoint=${endpointLabel(subscriptions[0].endpoint)}` : ""}`,
   );
-  const delivery = sent > 0 ? (failed > 0 ? "partial" : "sent")
-    : failed > 0 ? "failed"
-      : goneIds.length > 0 ? "expired_subscription" : "no_subscription";
+  const delivery =
+    sent > 0
+      ? failed > 0
+        ? "partial"
+        : "sent"
+      : failed > 0
+        ? "failed"
+        : goneIds.length > 0
+          ? "expired_subscription"
+          : "no_subscription";
   return json(
-    { ok: failed === 0, delivery, delivered: sent > 0, total: subscriptions.length, sent, failed, removed: goneIds.length },
+    {
+      ok: failed === 0,
+      delivery,
+      delivered: sent > 0,
+      total: subscriptions.length,
+      sent,
+      failed,
+      removed: goneIds.length,
+    },
     failed === subscriptions.length ? 502 : 200,
   );
 }
@@ -160,34 +221,59 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
         const requestId = String(body.request_id ?? "").trim();
         const batchId = String(body.batch_id ?? "").trim();
         const matchId = String(body.match_id ?? "").trim();
-        const event = body.event === "submitted" ? "submitted" : body.event === "photos_ready" ? "photos_ready" : "reviewed";
-        if (!UUID_RE.test(promotionId) || (event === "photos_ready"
-          ? ((!!batchId === !!matchId) || (!!batchId && !UUID_RE.test(batchId)) || (!!matchId && !UUID_RE.test(matchId)))
-          : ((requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId)))) {
+        const event =
+          body.event === "submitted"
+            ? "submitted"
+            : body.event === "photos_ready"
+              ? "photos_ready"
+              : "reviewed";
+        if (
+          !UUID_RE.test(promotionId) ||
+          (event === "photos_ready"
+            ? !!batchId === !!matchId ||
+              (!!batchId && !UUID_RE.test(batchId)) ||
+              (!!matchId && !UUID_RE.test(matchId))
+            : (requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId))
+        ) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
 
-        const serviceKey = serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
+        const serviceKey =
+          serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         if (!serviceKey) return json({ ok: false, error: "PUSH_SERVICE_UNAVAILABLE" }, 503);
         const headers = restHeaders(serviceKey);
 
         if (event === "photos_ready") {
-          const targetsResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_graduation_photo_delivery_targets`, {
-            method: "POST",
-            headers: {
-              apikey: SUPABASE_ANON_KEY,
-              Authorization: `Bearer ${auth.token}`,
-              "content-type": "application/json",
+          const targetsResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/rpc/get_graduation_photo_delivery_targets`,
+            {
+              method: "POST",
+              headers: {
+                apikey: SUPABASE_ANON_KEY,
+                Authorization: `Bearer ${auth.token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({
+                _promotion_id: promotionId,
+                _batch_id: batchId || null,
+                _match_id: matchId || null,
+              }),
+              cache: "no-store",
             },
-            body: JSON.stringify({ _promotion_id: promotionId, _batch_id: batchId || null, _match_id: matchId || null }),
-            cache: "no-store",
-          });
-          if (!targetsResponse.ok) return json({ ok: false, error: "PHOTO_DELIVERY_FORBIDDEN" }, 403);
-          const targets = (await targetsResponse.json()) as Array<{ user_id: string; photo_count: number }>;
-          const counts = new Map((targets || []).map((target) => [target.user_id, Number(target.photo_count || 0)]));
+          );
+          if (!targetsResponse.ok)
+            return json({ ok: false, error: "PHOTO_DELIVERY_FORBIDDEN" }, 403);
+          const targets = (await targetsResponse.json()) as Array<{
+            user_id: string;
+            photo_count: number;
+          }>;
+          const counts = new Map(
+            (targets || []).map((target) => [target.user_id, Number(target.photo_count || 0)]),
+          );
           const recipientIds = [...counts.keys()].filter((id) => UUID_RE.test(id));
           const subscriptions = await subscriptionsForUsers(recipientIds, promotionId, headers);
-          if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          if (subscriptions === null)
+            return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
           const url = batchId
             ? `/site/index.html?graduate=1&graduation-batch=${encodeURIComponent(batchId)}`
             : `/site/index.html?graduate=1&graduation-review=${encodeURIComponent(matchId)}`;
@@ -220,7 +306,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             promotion_id: `eq.${promotionId}`,
             limit: "1",
           });
-          const account = (await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers))?.[0];
+          const account = (
+            await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers)
+          )?.[0];
           if (!account?.id) return json({ ok: false, error: "GRADUATE_ACCOUNT_NOT_FOUND" }, 404);
 
           const pendingQuery = new URLSearchParams({
@@ -231,13 +319,28 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             order: "created_at.desc",
             limit: "1",
           });
-          const pending = (await selectRows<ReviewedRequest>("subscription_requests", pendingQuery, headers))?.[0];
-          if (!pending || !pending.created_at || Date.now() - new Date(pending.created_at).getTime() > SUBMITTED_WINDOW_MS) {
+          const pending = (
+            await selectRows<ReviewedRequest>("subscription_requests", pendingQuery, headers)
+          )?.[0];
+          if (
+            !pending ||
+            !pending.created_at ||
+            Date.now() - new Date(pending.created_at).getTime() > SUBMITTED_WINDOW_MS
+          ) {
             return json({ ok: false, error: "PENDING_REQUEST_NOT_FOUND" }, 404);
           }
           // منع تكرار الإشعار لنفس الطلب (استدعاءات مكررة)
           const lastSent = recentSubmitted.get(pending.id);
-          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS) return json({ ok: true, delivery: "duplicate", delivered: false, total: 0, sent: 0, failed: 0, duplicate: true });
+          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS)
+            return json({
+              ok: true,
+              delivery: "duplicate",
+              delivered: false,
+              total: 0,
+              sent: 0,
+              failed: 0,
+              duplicate: true,
+            });
           recentSubmitted.set(pending.id, Date.now());
           if (recentSubmitted.size > 500) recentSubmitted.clear();
 
@@ -248,7 +351,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             is_active: "eq.true",
             limit: "50",
           });
-          let recipients = ((await selectRows<UserRow>("promotion_staff", staffQuery, headers)) ?? [])
+          let recipients = (
+            (await selectRows<UserRow>("promotion_staff", staffQuery, headers)) ?? []
+          )
             .map((row) => row.user_id)
             .filter((id): id is string => !!id);
           if (!recipients.length) {
@@ -262,10 +367,22 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
               .map((row) => row.user_id)
               .filter((id): id is string => !!id);
           }
-          const subscriptions = await subscriptionsForUsers([...new Set(recipients)], promotionId, headers);
+          const subscriptions = await subscriptionsForUsers(
+            [...new Set(recipients)],
+            promotionId,
+            headers,
+          );
           if (subscriptions === null) {
             recentSubmitted.delete(pending.id);
-            return json({ ok: false, delivery: "lookup_error", delivered: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+            return json(
+              {
+                ok: false,
+                delivery: "lookup_error",
+                delivered: false,
+                error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE",
+              },
+              503,
+            );
           }
 
           const who = [account.full_name, account.registration_number].filter(Boolean).join(" — ");
@@ -285,7 +402,10 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
               }),
               "finance-new-request",
             );
-            const outcome = await response.clone().json().catch(() => ({})) as { sent?: number };
+            const outcome = (await response
+              .clone()
+              .json()
+              .catch(() => ({}))) as { sent?: number };
             if (Number(outcome.sent || 0) === 0) recentSubmitted.delete(pending.id);
             return response;
           } catch (error) {
@@ -306,7 +426,8 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           body: JSON.stringify({ _promotion_id: promotionId }),
           cache: "no-store",
         });
-        if (!permission.ok || (await permission.json()) !== true) return json({ ok: false, error: "FORBIDDEN" }, 403);
+        if (!permission.ok || (await permission.json()) !== true)
+          return json({ ok: false, error: "FORBIDDEN" }, 403);
 
         const requestQuery = new URLSearchParams({
           select: "id,promotion_id,account_id,status,reviewed_at,rejection_reason",
@@ -314,8 +435,14 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           promotion_id: `eq.${promotionId}`,
           limit: "1",
         });
-        const reviewed = (await selectRows<ReviewedRequest>("subscription_requests", requestQuery, headers))?.[0];
-        if (!reviewed || !["approved", "rejected"].includes(reviewed.status) || !reviewed.reviewed_at) {
+        const reviewed = (
+          await selectRows<ReviewedRequest>("subscription_requests", requestQuery, headers)
+        )?.[0];
+        if (
+          !reviewed ||
+          !["approved", "rejected"].includes(reviewed.status) ||
+          !reviewed.reviewed_at
+        ) {
           return json({ ok: false, error: "REVIEWED_REQUEST_NOT_FOUND" }, 404);
         }
 
@@ -325,7 +452,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           promotion_id: `eq.${promotionId}`,
           limit: "1",
         });
-        const account = (await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers))?.[0];
+        const account = (
+          await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers)
+        )?.[0];
         if (!account?.user_id) return json({ ok: false, error: "GRADUATE_ACCOUNT_NOT_FOUND" }, 404);
 
         const notificationQuery = new URLSearchParams({
@@ -336,11 +465,18 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           order: "created_at.desc",
           limit: "1",
         });
-        const notification = (await selectRows<GraduateNotification>("graduate_notifications", notificationQuery, headers))?.[0];
+        const notification = (
+          await selectRows<GraduateNotification>(
+            "graduate_notifications",
+            notificationQuery,
+            headers,
+          )
+        )?.[0];
         if (!notification) return json({ ok: false, error: "STATUS_NOTIFICATION_NOT_FOUND" }, 404);
 
         const subscriptions = await subscriptionsForUsers([account.user_id], promotionId, headers);
-        if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+        if (subscriptions === null)
+          return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
 
         const rejectedReason = reviewed.rejection_reason?.trim();
         return deliver(
@@ -353,11 +489,19 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             return {
               id: notification.id,
               title: approved
-                ? french ? "Adhésion approuvée" : "تم قبول الاشتراك"
-                : french ? "Mise à jour de votre adhésion" : "تحديث طلب الاشتراك",
+                ? french
+                  ? "Adhésion approuvée"
+                  : "تم قبول الاشتراك"
+                : french
+                  ? "Mise à jour de votre adhésion"
+                  : "تحديث طلب الاشتراك",
               body: approved
-                ? french ? "Votre paiement a été vérifié et votre adhésion est activée." : notification.body
-                : french ? `Votre paiement a été refusé.${rejectedReason ? ` Motif : ${rejectedReason}` : ""}` : notification.body,
+                ? french
+                  ? "Votre paiement a été vérifié et votre adhésion est activée."
+                  : notification.body
+                : french
+                  ? `Votre paiement a été refusé.${rejectedReason ? ` Motif : ${rejectedReason}` : ""}`
+                  : notification.body,
               lang: french ? "fr" : "ar",
             };
           },
