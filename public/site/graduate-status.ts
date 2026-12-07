@@ -25,7 +25,12 @@ type ReviewedRequest = {
   rejection_reason: string | null;
   created_at?: string | null;
 };
-type GraduateAccount = { id?: string; user_id: string; full_name?: string | null; registration_number?: string | null };
+type GraduateAccount = {
+  id?: string;
+  user_id: string;
+  full_name?: string | null;
+  registration_number?: string | null;
+};
 type GraduateNotification = { id: string; title: string; body: string; url: string | null };
 type TargetSubscription = StoredPushSubscription & { lang: string | null };
 type UserRow = { user_id: string | null };
@@ -66,13 +71,23 @@ async function deliver(
 
   const vapid = await readVapidEnv();
   if (!vapid) {
-    return json({ ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    return json(
+      { ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 },
+      503,
+    );
   }
   try {
     await assertVapidUsable(vapid);
   } catch (error) {
-    console.error("[Push] invalid VAPID keys for", label, error instanceof Error ? error.message : "unknown");
-    return json({ ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 }, 503);
+    console.error(
+      "[Push] invalid VAPID keys for",
+      label,
+      error instanceof Error ? error.message : "unknown",
+    );
+    return json(
+      { ok: false, error: "PUSH_CONFIGURATION_UNAVAILABLE", total: subscriptions.length, sent: 0 },
+      503,
+    );
   }
 
   const origin = new URL(request.url).origin;
@@ -108,10 +123,13 @@ async function deliver(
 
   if (goneIds.length) {
     const deleteQuery = new URLSearchParams({ id: `in.(${goneIds.join(",")})` });
-    const deleteResponse = await fetch(`${SUPABASE_URL}/rest/v1/push_subscriptions?${deleteQuery.toString()}`, {
-      method: "DELETE",
-      headers: { ...headers, Prefer: "return=minimal" },
-    });
+    const deleteResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/push_subscriptions?${deleteQuery.toString()}`,
+      {
+        method: "DELETE",
+        headers: { ...headers, Prefer: "return=minimal" },
+      },
+    );
     if (!deleteResponse.ok) console.error("[Push] unable to remove expired subscriptions");
   }
 
@@ -156,11 +174,16 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
         const promotionId = String(body.promotion_id ?? "").trim();
         const requestId = String(body.request_id ?? "").trim();
         const event = body.event === "submitted" ? "submitted" : "reviewed";
-        if (!UUID_RE.test(promotionId) || (requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId)) {
+        if (
+          !UUID_RE.test(promotionId) ||
+          (requestId && !UUID_RE.test(requestId)) ||
+          (event === "reviewed" && !requestId)
+        ) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
 
-        const serviceKey = serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
+        const serviceKey =
+          serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         if (!serviceKey) return json({ ok: false, error: "PUSH_SERVICE_UNAVAILABLE" }, 503);
         const headers = restHeaders(serviceKey);
 
@@ -172,7 +195,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             promotion_id: `eq.${promotionId}`,
             limit: "1",
           });
-          const account = (await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers))?.[0];
+          const account = (
+            await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers)
+          )?.[0];
           if (!account?.id) return json({ ok: false, error: "GRADUATE_ACCOUNT_NOT_FOUND" }, 404);
 
           const pendingQuery = new URLSearchParams({
@@ -183,13 +208,20 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             order: "created_at.desc",
             limit: "1",
           });
-          const pending = (await selectRows<ReviewedRequest>("subscription_requests", pendingQuery, headers))?.[0];
-          if (!pending || !pending.created_at || Date.now() - new Date(pending.created_at).getTime() > SUBMITTED_WINDOW_MS) {
+          const pending = (
+            await selectRows<ReviewedRequest>("subscription_requests", pendingQuery, headers)
+          )?.[0];
+          if (
+            !pending ||
+            !pending.created_at ||
+            Date.now() - new Date(pending.created_at).getTime() > SUBMITTED_WINDOW_MS
+          ) {
             return json({ ok: false, error: "PENDING_REQUEST_NOT_FOUND" }, 404);
           }
           // منع تكرار الإشعار لنفس الطلب (استدعاءات مكررة)
           const lastSent = recentSubmitted.get(pending.id);
-          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS) return json({ ok: true, total: 0, sent: 0, failed: 0, duplicate: true });
+          if (lastSent && Date.now() - lastSent < SUBMITTED_WINDOW_MS)
+            return json({ ok: true, total: 0, sent: 0, failed: 0, duplicate: true });
           recentSubmitted.set(pending.id, Date.now());
           if (recentSubmitted.size > 500) recentSubmitted.clear();
 
@@ -200,7 +232,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             is_active: "eq.true",
             limit: "50",
           });
-          let recipients = ((await selectRows<UserRow>("promotion_staff", staffQuery, headers)) ?? [])
+          let recipients = (
+            (await selectRows<UserRow>("promotion_staff", staffQuery, headers)) ?? []
+          )
             .map((row) => row.user_id)
             .filter((id): id is string => !!id);
           if (!recipients.length) {
@@ -214,8 +248,13 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
               .map((row) => row.user_id)
               .filter((id): id is string => !!id);
           }
-          const subscriptions = await subscriptionsForUsers([...new Set(recipients)], promotionId, headers);
-          if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          const subscriptions = await subscriptionsForUsers(
+            [...new Set(recipients)],
+            promotionId,
+            headers,
+          );
+          if (subscriptions === null)
+            return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
 
           const who = [account.full_name, account.registration_number].filter(Boolean).join(" — ");
           return deliver(
@@ -247,7 +286,8 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           body: JSON.stringify({ _promotion_id: promotionId }),
           cache: "no-store",
         });
-        if (!permission.ok || (await permission.json()) !== true) return json({ ok: false, error: "FORBIDDEN" }, 403);
+        if (!permission.ok || (await permission.json()) !== true)
+          return json({ ok: false, error: "FORBIDDEN" }, 403);
 
         const requestQuery = new URLSearchParams({
           select: "id,promotion_id,account_id,status,reviewed_at,rejection_reason",
@@ -255,8 +295,14 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           promotion_id: `eq.${promotionId}`,
           limit: "1",
         });
-        const reviewed = (await selectRows<ReviewedRequest>("subscription_requests", requestQuery, headers))?.[0];
-        if (!reviewed || !["approved", "rejected"].includes(reviewed.status) || !reviewed.reviewed_at) {
+        const reviewed = (
+          await selectRows<ReviewedRequest>("subscription_requests", requestQuery, headers)
+        )?.[0];
+        if (
+          !reviewed ||
+          !["approved", "rejected"].includes(reviewed.status) ||
+          !reviewed.reviewed_at
+        ) {
           return json({ ok: false, error: "REVIEWED_REQUEST_NOT_FOUND" }, 404);
         }
 
@@ -266,7 +312,9 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           promotion_id: `eq.${promotionId}`,
           limit: "1",
         });
-        const account = (await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers))?.[0];
+        const account = (
+          await selectRows<GraduateAccount>("graduate_accounts", accountQuery, headers)
+        )?.[0];
         if (!account?.user_id) return json({ ok: false, error: "GRADUATE_ACCOUNT_NOT_FOUND" }, 404);
 
         const notificationQuery = new URLSearchParams({
@@ -277,11 +325,18 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           order: "created_at.desc",
           limit: "1",
         });
-        const notification = (await selectRows<GraduateNotification>("graduate_notifications", notificationQuery, headers))?.[0];
+        const notification = (
+          await selectRows<GraduateNotification>(
+            "graduate_notifications",
+            notificationQuery,
+            headers,
+          )
+        )?.[0];
         if (!notification) return json({ ok: false, error: "STATUS_NOTIFICATION_NOT_FOUND" }, 404);
 
         const subscriptions = await subscriptionsForUsers([account.user_id], promotionId, headers);
-        if (subscriptions === null) return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+        if (subscriptions === null)
+          return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
 
         const rejectedReason = reviewed.rejection_reason?.trim();
         return deliver(
@@ -294,11 +349,19 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             return {
               id: notification.id,
               title: approved
-                ? french ? "Adhésion approuvée" : "تم قبول الاشتراك"
-                : french ? "Mise à jour de votre adhésion" : "تحديث طلب الاشتراك",
+                ? french
+                  ? "Adhésion approuvée"
+                  : "تم قبول الاشتراك"
+                : french
+                  ? "Mise à jour de votre adhésion"
+                  : "تحديث طلب الاشتراك",
               body: approved
-                ? french ? "Votre paiement a été vérifié et votre adhésion est activée." : notification.body
-                : french ? `Votre paiement a été refusé.${rejectedReason ? ` Motif : ${rejectedReason}` : ""}` : notification.body,
+                ? french
+                  ? "Votre paiement a été vérifié et votre adhésion est activée."
+                  : notification.body
+                : french
+                  ? `Votre paiement a été refusé.${rejectedReason ? ` Motif : ${rejectedReason}` : ""}`
+                  : notification.body,
               lang: french ? "fr" : "ar",
             };
           },

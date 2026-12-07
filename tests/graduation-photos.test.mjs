@@ -15,9 +15,15 @@ const fixturePath = resolve(root, "tests/fixtures/graduation-photos.html");
 const entryFixturePath = resolve(root, "tests/fixtures/graduation-photo-entry.html");
 const scriptPath = resolve(root, "public/site/graduation-photos.js");
 const sqlPath = resolve(root, "supabase/migrations/20261130080000_graduation_photo_matching.sql");
-const safetySqlPath = resolve(root, "supabase/migrations/20261205080000_graduation_photo_safety_and_uploader.sql");
+const safetySqlPath = resolve(
+  root,
+  "supabase/migrations/20261205080000_graduation_photo_safety_and_uploader.sql",
+);
 const adminRoutePath = resolve(root, "src/routes/api/public/admin/create-admin.ts");
-const cleanupRoutePath = resolve(root, "src/routes/api/public/graduate-photos/cleanup-unmatched.ts");
+const cleanupRoutePath = resolve(
+  root,
+  "src/routes/api/public/graduate-photos/cleanup-unmatched.ts",
+);
 const pushRoutePath = resolve(root, "src/routes/api/public/push/graduate-status.ts");
 const serviceWorkerPath = resolve(root, "public/site/service-worker.js");
 const adminUiPath = resolve(root, "public/site/index.html");
@@ -106,7 +112,10 @@ test("browser: consent gate, revocation, 500-photo limit, interrupted upload res
   assert.equal(result.checks["501_files_rejected_before_batch_creation"], true);
   assert.equal(result.checks.resume_uses_existing_batch_instead_of_creating_new_one, true);
   assert.equal(result.checks.same_original_file_reuses_idempotent_upload_ticket, true);
-  assert.equal(result.checks.published_confirmed_photo_appears_automatically_without_manual_reload, true);
+  assert.equal(
+    result.checks.published_confirmed_photo_appears_automatically_without_manual_reload,
+    true,
+  );
   assert.equal(result.checks.confirmed_review_triggers_graduate_notification, true);
   assert.equal(result.checks.completed_batch_attempts_unmatched_cleanup, true);
 });
@@ -133,7 +142,13 @@ test("browser: enabled album does not grant upload or review permissions to dept
 });
 
 test("browser: direct album admin entry opens the dedicated role-specific page", async () => {
-  for (const mode of ["head-enabled", "head-disabled", "platform", "dept-admin", "uploader-enabled"]) {
+  for (const mode of [
+    "head-enabled",
+    "head-disabled",
+    "platform",
+    "dept-admin",
+    "uploader-enabled",
+  ]) {
     const result = await runBrowser(mode, "/tests/fixtures/graduation-photo-entry.html");
     assert.equal(result.ok, true, JSON.stringify(result, null, 2));
   }
@@ -159,7 +174,10 @@ test("browser: push status distinguishes sent, no subscription, expired, failed,
 test("browser: partial cleanup reports remaining eligible photos without claiming completion", async () => {
   const result = await runBrowser("cleanup-partial");
   assert.equal(result.ok, true, JSON.stringify(result, null, 2));
-  assert.equal(result.checks.partial_cleanup_reports_remaining_queue_without_claiming_completion, true);
+  assert.equal(
+    result.checks.partial_cleanup_reports_remaining_queue_without_claiming_completion,
+    true,
+  );
 });
 
 test("browser: cleanup API failure is not shown as successful completion", async () => {
@@ -202,8 +220,11 @@ test("SQL/API guardrails: consent, promotion enablement, batch cap, review-befor
     graduateFeatures,
     /const isPlatformAdmin = bridge\.state\?\.me\?\.is_platform === true/,
   );
-  assert.match(graduateFeatures, /_role: 'super_admin'/);
-  assert.match(script, /if \(\(!canUpload && !canReview\) \|\| !stack\.isConnected \|\| !enabled\(bridge\)\) return/);
+  assert.match(graduateFeatures, /_role:\s*["']super_admin["']/);
+  assert.match(
+    script,
+    /if \(\(!canUpload && !canReview\) \|\| !stack\.isConnected \|\| !enabled\(bridge\)\) return/,
+  );
   assert.match(script, /stack\.prepend\(card\)/);
   assert.match(committeeMigration, /where role = 'dept_admin' and is_committee_admin = false/);
   assert.match(committeeMigration, /COMMITTEE_ADMIN_SINGLE_SPECIALTY_REQUIRED/);
@@ -222,16 +243,25 @@ test("SQL/API guardrails: uploader separation, conservative matches, scoped dele
   assert.match(sql, /u\.user_id = auth\.uid\(\) and u\.is_active/);
   assert.match(sql, /_expected_count > 500/);
   assert.match(sql, /v_best <= 0\.42 and v_second is not null and v_second - v_best >= 0\.10/);
-  assert.match(sql, /if not exists\(select 1 from public\.promotions p where p\.id=_promotion_id and p\.graduation_photos_enabled\)/);
+  assert.match(
+    sql,
+    /if not exists\(select 1 from public\.promotions p where p\.id=_promotion_id and p\.graduation_photos_enabled\)/,
+  );
   assert.match(sql, /v_batch\.status = 'complete'/);
   assert.match(sql, /p\.status='unmatched'/);
   assert.match(sql, /m\.status in \('confirmed','review'\)/);
   assert.match(sql, /d\.match_state in \('confirmed','review'\)/);
-  assert.match(sql, /processing' and p\.cloudinary_deletion_updated_at < now\(\) - interval '15 minutes'/);
+  assert.match(
+    sql,
+    /processing' and p\.cloudinary_deletion_updated_at < now\(\) - interval '15 minutes'/,
+  );
   assert.match(sql, /for update skip locked/);
   assert.match(sql, /get_graduation_photo_deletion_state/);
   assert.match(sql, /_batch_id is not null/);
-  const deliveryFunction = sql.slice(sql.indexOf("create or replace function public.get_graduation_photo_delivery_targets"), sql.indexOf("create or replace function public.claim_graduation_photo_deletions"));
+  const deliveryFunction = sql.slice(
+    sql.indexOf("create or replace function public.get_graduation_photo_delivery_targets"),
+    sql.indexOf("create or replace function public.claim_graduation_photo_deletions"),
+  );
   assert.match(deliveryFunction, /graduation_photos_enabled/);
   assert.match(cleanup, /cloudinary\.uploader\.destroy\(item\.public_id/);
   assert.match(cleanup, /type: "authenticated"/);

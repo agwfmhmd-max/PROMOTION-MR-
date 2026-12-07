@@ -13,7 +13,8 @@ export function graduationCloudinaryConfig(): GraduationCloudinaryConfig | null 
   const apiKey = serverEnv("CLOUDINARY_API_KEY");
   const apiSecret = serverEnv("CLOUDINARY_API_SECRET");
   if (!cloudName || !apiKey || !apiSecret) return null;
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(cloudName) || !/^[A-Za-z0-9]{1,128}$/.test(apiKey)) return null;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(cloudName) || !/^[A-Za-z0-9]{1,128}$/.test(apiKey))
+    return null;
   return { cloudName, apiKey, apiSecret };
 }
 

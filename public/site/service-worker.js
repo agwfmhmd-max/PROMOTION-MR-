@@ -29,15 +29,17 @@ self.addEventListener("activate", (event) => {
         (name) => name.startsWith(ISCAE_CACHE_PREFIX) && name !== ISCAE_CACHE_NAME,
       );
       const currentCache = await caches.open(ISCAE_CACHE_NAME);
-      await Promise.all(previousCaches.map(async (name) => {
-        const previousCache = await caches.open(name);
-        for (const request of await previousCache.keys()) {
-          if (await currentCache.match(request)) continue;
-          const response = await previousCache.match(request);
-          if (response) await currentCache.put(request, response);
-        }
-        await caches.delete(name);
-      }));
+      await Promise.all(
+        previousCaches.map(async (name) => {
+          const previousCache = await caches.open(name);
+          for (const request of await previousCache.keys()) {
+            if (await currentCache.match(request)) continue;
+            const response = await previousCache.match(request);
+            if (response) await currentCache.put(request, response);
+          }
+          await caches.delete(name);
+        }),
+      );
       await self.clients.claim();
     })(),
   );
@@ -53,7 +55,9 @@ async function cdnCacheFirst(request) {
   if (cached) return cached;
   const response = await fetch(request);
   if (response && (response.ok || response.type === "opaque")) {
-    try { await cache.put(request, response.clone()); } catch (_) {}
+    try {
+      await cache.put(request, response.clone());
+    } catch (_) {}
   }
   return response;
 }
@@ -63,7 +67,8 @@ async function networkWithTimeout(event, request, cacheKey) {
   const cache = await caches.open(ISCAE_CACHE_NAME);
   const cached = (await cache.match(cacheKey || request)) || (await cache.match(ISCAE_SHELL_URL));
   const network = fetch(new Request(request, { cache: "reload" })).then(async (response) => {
-    if (response && response.ok && response.type === "basic") await cache.put(cacheKey || request, response.clone());
+    if (response && response.ok && response.type === "basic")
+      await cache.put(cacheKey || request, response.clone());
     return response;
   });
   event.waitUntil(network.catch(() => null));
@@ -100,20 +105,23 @@ self.addEventListener("fetch", (event) => {
     /\.(?:css|js|woff2?|ttf|otf)$/i.test(url.pathname) &&
     !/service-worker\.js$/i.test(url.pathname);
   if (!isVersionedAsset) return;
-  event.respondWith((async () => {
-    const cache = await caches.open(ISCAE_CACHE_NAME);
-    const cached = await cache.match(request);
-    const network = fetch(new Request(request, { cache: "reload" })).then(async (response) => {
-      if (response && response.ok && response.type === "basic") await cache.put(request, response.clone());
-      return response;
-    });
-    event.waitUntil(network.catch(() => null));
-    if (!cached) return network.catch(() => Response.error());
-    return Promise.race([
-      network.catch(() => cached),
-      new Promise((resolve) => setTimeout(() => resolve(cached), NETWORK_TIMEOUT_MS)),
-    ]);
-  })());
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(ISCAE_CACHE_NAME);
+      const cached = await cache.match(request);
+      const network = fetch(new Request(request, { cache: "reload" })).then(async (response) => {
+        if (response && response.ok && response.type === "basic")
+          await cache.put(request, response.clone());
+        return response;
+      });
+      event.waitUntil(network.catch(() => null));
+      if (!cached) return network.catch(() => Response.error());
+      return Promise.race([
+        network.catch(() => cached),
+        new Promise((resolve) => setTimeout(() => resolve(cached), NETWORK_TIMEOUT_MS)),
+      ]);
+    })(),
+  );
 });
 
 /* WEB PUSH — إشعارات المشرف الرئيسي */
@@ -168,9 +176,14 @@ self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
     (async () => {
       try {
-        let key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+        let key =
+          event.oldSubscription &&
+          event.oldSubscription.options &&
+          event.oldSubscription.options.applicationServerKey;
         if (!key) {
-          const res = await fetch("/api/public/push/vapid-key", { headers: { accept: "application/json" } });
+          const res = await fetch("/api/public/push/vapid-key", {
+            headers: { accept: "application/json" },
+          });
           const data = res.ok ? await res.json() : null;
           if (data && data.publicKey) {
             const padding = "=".repeat((4 - (data.publicKey.length % 4)) % 4);
@@ -178,7 +191,11 @@ self.addEventListener("pushsubscriptionchange", (event) => {
             key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
           }
         }
-        if (key) await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        if (key)
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+          });
       } catch (error) {
         console.warn("[Service Worker] resubscribe failed", error);
       }

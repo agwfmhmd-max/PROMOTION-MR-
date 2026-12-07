@@ -1,7 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/iscae-config";
-import { canUploadGraduationPhotos, authenticateCaller, fetchPromotion, json } from "@/lib/iscae-server";
-import { graduationCloudinaryConfig, signGraduationCloudinaryParams } from "@/lib/cloudinary-graduation";
+import {
+  canUploadGraduationPhotos,
+  authenticateCaller,
+  fetchPromotion,
+  json,
+} from "@/lib/iscae-server";
+import {
+  graduationCloudinaryConfig,
+  signGraduationCloudinaryParams,
+} from "@/lib/cloudinary-graduation";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Body = { promotion_id?: unknown; batch_id?: unknown; asset_id?: unknown };
@@ -38,25 +46,43 @@ export const Route = createFileRoute("/api/public/graduate-photos/sign-upload")(
           return json({ ok: false, error: "GRADUATION_PHOTOS_DISABLED" }, 403);
         }
         const cloudinary = graduationCloudinaryConfig();
-        if (!cloudinary) return json({ ok: false, error: "CLOUDINARY_CONFIGURATION_UNAVAILABLE" }, 503);
-        const reservationResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reserve_graduation_photo_upload`, {
-          method: "POST",
-          headers: {
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${auth.token}`,
-            "content-type": "application/json",
+        if (!cloudinary)
+          return json({ ok: false, error: "CLOUDINARY_CONFIGURATION_UNAVAILABLE" }, 503);
+        const reservationResponse = await fetch(
+          `${SUPABASE_URL}/rest/v1/rpc/reserve_graduation_photo_upload`,
+          {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${auth.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              _promotion_id: promotionId,
+              _batch_id: batchId,
+              _asset_id: assetId,
+            }),
+            cache: "no-store",
           },
-          body: JSON.stringify({ _promotion_id: promotionId, _batch_id: batchId, _asset_id: assetId }),
-          cache: "no-store",
-        });
-        const reservation = await reservationResponse.json().catch(() => null) as { message?: string } | boolean | null;
+        );
+        const reservation = (await reservationResponse.json().catch(() => null)) as
+          { message?: string } | boolean | null;
         if (!reservationResponse.ok || reservation !== true) {
-          const message = typeof reservation === "object" && reservation ? reservation.message || "" : "";
-          const error = message.includes("BATCH_CAPACITY_REACHED") ? "BATCH_CAPACITY_REACHED"
-            : message.includes("BATCH_NOT_ACTIVE") ? "BATCH_NOT_ACTIVE"
-              : message.includes("GRADUATION_PHOTOS_DISABLED") ? "GRADUATION_PHOTOS_DISABLED"
-                : message.includes("UPLOAD_TICKET_FORBIDDEN") ? "UPLOAD_TICKET_FORBIDDEN" : "BATCH_NOT_AVAILABLE";
-          return json({ ok: false, error }, error === "BATCH_NOT_AVAILABLE" || error === "UPLOAD_TICKET_FORBIDDEN" ? 403 : 409);
+          const message =
+            typeof reservation === "object" && reservation ? reservation.message || "" : "";
+          const error = message.includes("BATCH_CAPACITY_REACHED")
+            ? "BATCH_CAPACITY_REACHED"
+            : message.includes("BATCH_NOT_ACTIVE")
+              ? "BATCH_NOT_ACTIVE"
+              : message.includes("GRADUATION_PHOTOS_DISABLED")
+                ? "GRADUATION_PHOTOS_DISABLED"
+                : message.includes("UPLOAD_TICKET_FORBIDDEN")
+                  ? "UPLOAD_TICKET_FORBIDDEN"
+                  : "BATCH_NOT_AVAILABLE";
+          return json(
+            { ok: false, error },
+            error === "BATCH_NOT_AVAILABLE" || error === "UPLOAD_TICKET_FORBIDDEN" ? 403 : 409,
+          );
         }
 
         const publicId = `graduation_photos/${promotionId}/${batchId}/${assetId}`;

@@ -1,5 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { authenticateCaller, canManagePromotion, fetchPromotion, isSuperAdmin, json } from "@/lib/iscae-server";
+import {
+  authenticateCaller,
+  canManagePromotion,
+  fetchPromotion,
+  isSuperAdmin,
+  json,
+} from "@/lib/iscae-server";
 import {
   assertVapidUsable,
   endpointLabel,
@@ -82,7 +88,10 @@ async function fetchActiveSubscriptions(
   for (;;) {
     const res = await call(`?order=id.asc&limit=${PAGE}&offset=${offset}`);
     if (!res.ok) {
-      if (offset === 0) { paged = false; break; } // الترقيم غير مدعوم هنا: نرجع للطلب الأصلي
+      if (offset === 0) {
+        paged = false;
+        break;
+      } // الترقيم غير مدعوم هنا: نرجع للطلب الأصلي
       const text = (await res.text().catch(() => "")).slice(0, 200);
       console.error("[Push] get_active_push_subscriptions page failed:", res.status, text);
       return { subs: [], error: `RPC get_active_push_subscriptions: ${res.status} ${text}` };
@@ -201,10 +210,7 @@ export const Route = createFileRoute("/api/public/push/send")({
         } catch (err) {
           const message = err instanceof Error ? err.message : "invalid VAPID keys";
           console.error("[Push] VAPID keys unusable:", message);
-          return json(
-            { ok: false, error: `❌ VAPID configuration error: ${message}` },
-            500,
-          );
+          return json({ ok: false, error: `❌ VAPID configuration error: ${message}` }, 500);
         }
 
         const title = String(payload["title"] ?? "")
@@ -219,17 +225,28 @@ export const Route = createFileRoute("/api/public/push/send")({
         if (!title || !body) return json({ ok: false, error: "❌ العنوان والنص مطلوبان." }, 400);
 
         const urlOk =
-          !rawUrl || /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith("./") || rawUrl.startsWith("#");
+          !rawUrl ||
+          /^https?:\/\//i.test(rawUrl) ||
+          rawUrl.startsWith("./") ||
+          rawUrl.startsWith("#");
         const url = urlOk && rawUrl && rawUrl !== "null" ? rawUrl : null;
 
         /* أيقونة الإشعار: شعار الدفعة المرفوع إن وُجد؛ الدفعات غير الافتراضية بلا شعار تستعمل شعار المعهد
            (الأيقونة الثابتة الافتراضية للموقع خاصة بالدفعة الافتراضية). */
         let icon: string | undefined;
-        if (promotion.logo_url && /^https?:\/\//i.test(promotion.logo_url)) icon = promotion.logo_url;
-        else if (!promotion.is_default) icon = `${new URL(request.url).origin}/site/brand/logo-iscae.png`;
+        if (promotion.logo_url && /^https?:\/\//i.test(promotion.logo_url))
+          icon = promotion.logo_url;
+        else if (!promotion.is_default)
+          icon = `${new URL(request.url).origin}/site/brand/logo-iscae.png`;
 
         const notif = await insertNotification(
-          { title, body, url, created_by: caller.admin ? caller.admin.id : null, promotion_id: promotion.id },
+          {
+            title,
+            body,
+            url,
+            created_by: caller.admin ? caller.admin.id : null,
+            promotion_id: promotion.id,
+          },
           token,
         );
 

@@ -69,7 +69,10 @@ export function isPlatformAdmin(caller: AuthedCaller): boolean {
 }
 
 /** هل يستطيع المتصل إدارة هذه الدفعة؟ المشرف العام أو رئيس هذه الدفعة نفسها. */
-export function canManagePromotion(caller: AuthedCaller, promotionId: string | null | undefined): boolean {
+export function canManagePromotion(
+  caller: AuthedCaller,
+  promotionId: string | null | undefined,
+): boolean {
   if (!isSuperAdmin(caller) || !caller.admin) return false;
   if (caller.admin.is_platform === true) return true;
   return !!promotionId && caller.admin.promotion_id === promotionId;

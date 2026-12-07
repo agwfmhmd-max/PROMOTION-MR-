@@ -78,6 +78,7 @@
 <link rel="dns-prefetch" href="https://unpkg.com" />
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/site/cloudinary-media.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script src="/site/qrcode.min.js"></script>
@@ -2771,7 +2772,7 @@ const PHOTO_MAX = 5 * 1024 * 1024;
 function photoUrl(st) {
   const v = st && (st.photo_display_url || st.photo_url || st.photo);
   const value = v ? String(v).trim() : "";
-  return value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:") ? value : "";
+  return value.startsWith("http://") || value.startsWith("https://") || value.startsWith("data:") || value.startsWith("blob:") ? value : "";
 }
 function photoRef(st) { return st && (st.photo_url || st.photo) ? String(st.photo_url || st.photo).trim() : ""; }
 function storageObjectPath(ref) {
@@ -2783,13 +2784,42 @@ function storageObjectPath(ref) {
 }
 async function signedStorageUrl(ref) {
   if (!ref) return "";
+  if (/^https?:\/\//i.test(String(ref))) return String(ref);
+  if (window.PromoCloudinaryMedia?.isPrivateReference(ref)) {
+    const { data } = await db.auth.getSession();
+    if (!data?.session?.access_token) return "";
+    try { return await window.PromoCloudinaryMedia.objectUrl({ token: data.session.access_token, reference: ref, promotionId: TENANT.id }); }
+    catch (error) { console.warn("private Cloudinary media", error); return ""; }
+  }
   const path = storageObjectPath(ref);
   if (!path) return String(ref);
   const { data, error } = await db.storage.from(PHOTO_BUCKET).createSignedUrl(path, 3600);
   if (error) { console.warn("signed photo URL", error); return ""; }
   return data?.signedUrl || "";
 }
+async function uploadCloudinaryMedia(category, file, { promotionId = TENANT.id, institutionId = null } = {}) {
+  const { data } = await db.auth.getSession();
+  if (!data?.session?.access_token || !window.PromoCloudinaryMedia) throw new Error("تعذر التحقق من الجلسة أو تهيئة Cloudinary.");
+  return window.PromoCloudinaryMedia.upload({ token: data.session.access_token, category, promotionId, institutionId, file });
+}
+function keepCloudinaryMedia(reference) { window.PromoCloudinaryMedia?.keep(reference); }
+async function cleanupCloudinaryMedia(reference) {
+  const { data } = await db.auth.getSession();
+  if (data?.session?.access_token && window.PromoCloudinaryMedia) await window.PromoCloudinaryMedia.cleanup({ token: data.session.access_token, reference });
+}
 async function signStudentPhotos(students) {
+  const privateCloudinary = [...new Set((students || []).map(s => photoRef(s)).filter(ref => window.PromoCloudinaryMedia?.isPrivateReference(ref)))];
+  if (privateCloudinary.length) {
+    const { data } = await db.auth.getSession();
+    if (data?.session?.access_token) {
+      for (const student of students || []) {
+        const reference = photoRef(student);
+        if (!window.PromoCloudinaryMedia?.isPrivateReference(reference)) continue;
+        try { student.photo_display_url = await window.PromoCloudinaryMedia.objectUrl({ token: data.session.access_token, reference, promotionId: TENANT.id }); }
+        catch (error) { console.warn("private student photo", error); }
+      }
+    }
+  }
   const paths = [...new Set((students || []).map(s => storageObjectPath(photoRef(s))).filter(Boolean))];
   if (!paths.length) return;
   for (let i = 0; i < paths.length; i += 100) {
@@ -2811,16 +2841,20 @@ function validatePhotoFile(file) {
 }
 /** رفع الصورة إلى مجلد الدفعة؛ يُخزَّن المسار فقط وتُنشأ روابط عرض قصيرة الأجل. */
 async function uploadStudentPhoto(file) {
-  const ext = ((file.name || "").split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  if (!tenantOn()) throw new Error("تعذر تحديد الدفعة قبل رفع الصورة.");
-  const path = `promotions/${TENANT.id}/students/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (error) throw error;
-  return path;
+  if (!tenantOn() || !window.PromoCloudinaryMedia) throw new Error("تعذر تحديد الدفعة أو تهيئة Cloudinary.");
+  const { data } = await db.auth.getSession();
+  const uploaded = await window.PromoCloudinaryMedia.upload({ token: data?.session?.access_token, category: "student_photo", promotionId: TENANT.id, file });
+  return uploaded.reference;
 }
 /** حذف الملف القديم من التخزين (تجاهل الأخطاء: قد يكون رابطاً خارجياً). */
 async function removeStoredPhoto(url) {
   try {
+    if (window.PromoCloudinaryMedia?.isPrivateReference(url)) {
+      const { data } = await db.auth.getSession();
+      if (data?.session?.access_token) await window.PromoCloudinaryMedia.cleanup({ token: data.session.access_token, reference: url });
+      return;
+    }
+    if (/^https:\/\/res\.cloudinary\.com\//i.test(String(url || ""))) return;
     const path = storageObjectPath(url);
     if (!path) return;
     await db.storage.from(PHOTO_BUCKET).remove([path]);
@@ -3701,10 +3735,11 @@ function studentModal(student, specs) {
 
     /* رفع الصورة (إن وُجدت) قبل الحفظ */
     let finalPhoto = photoCleared ? null : (oldPhotoRef || null);
+    let uploadedPhotoRef = null;
     if (platformCanEdit && pendingPhotoFile) {
       const btn = e.target.querySelector('button[type="submit"]');
       if (btn) { btn.disabled = true; btn.textContent = t("msg_photo_uploading"); }
-      try { finalPhoto = await uploadStudentPhoto(pendingPhotoFile); }
+      try { uploadedPhotoRef = finalPhoto = await uploadStudentPhoto(pendingPhotoFile); }
       catch (err) {
         if (btn) { btn.disabled = false; btn.textContent = isEdit ? t("btn_save_changes") : t("btn_add_student_submit"); }
         toast(t("err_photo_upload", { msg: err.message || "" }), "err");
@@ -3732,7 +3767,7 @@ function studentModal(student, specs) {
       if (platformCanEdit && payload.registration_number) {
         const regUp = payload.registration_number.toUpperCase();
         const clash = state.students.find(x => String(x.registration_number || "").trim().toUpperCase() === regUp && (!isEdit || x.id !== student.id));
-        if (clash) { toast(t("err_reg_duplicate"), "err"); return; }
+        if (clash) { if (uploadedPhotoRef) await cleanupCloudinaryMedia(uploadedPhotoRef); toast(t("err_reg_duplicate"), "err"); return; }
       }
     }
     let error;
@@ -3747,6 +3782,7 @@ function studentModal(student, specs) {
     }
     /* توافق مع قاعدة بيانات لم تُطبَّق عليها الترقية بعد (عمود photo_url غير موجود) */
     if (error && /photo_url|schema cache|column/i.test(error.message || "")) {
+      if (uploadedPhotoRef) { await cleanupCloudinaryMedia(uploadedPhotoRef); uploadedPhotoRef = null; }
       const { photo_url, ...legacy } = payload;
       if (isEdit) ({ error } = await db.from("students").update(legacy).eq("id", student.id));
       else {
@@ -3759,8 +3795,10 @@ function studentModal(student, specs) {
     }
     if (error) {
       const em = String(error.message || "");
+      if (uploadedPhotoRef) await cleanupCloudinaryMedia(uploadedPhotoRef);
       toast(isRankCollision(error) ? t("err_rank_conflict") : (/duplicate|unique/i.test(em) ? t("err_reg_duplicate") : t("err_save_failed", { msg: em })), "err"); return;
     }
+    if (uploadedPhotoRef) keepCloudinaryMedia(uploadedPhotoRef);
     /* حذف الملف القديم من التخزين بعد نجاح الحفظ */
     if (oldPhotoRef && (photoCleared || (pendingPhotoFile && finalPhoto !== oldPhotoRef))) await removeStoredPhoto(oldPhotoRef);
     state.graduatePaymentStatusByPromotion && delete state.graduatePaymentStatusByPromotion[state.promo?.id];
@@ -4184,8 +4222,11 @@ function renderDeptSettings(panel) {
     try {
       if (!tenantOn() || !state.promo.id || !isDeptAdmin()) throw new Error(t("promo_denied"));
       const logoPath = await uploadDeptPromoLogo(file);
-      const { error } = await db.rpc("update_promotion_logo_for_specialty_head", { _promotion_id: state.promo.id, _logo_url: logoPath });
-      if (error) throw error;
+      try {
+        const { error } = await db.rpc("update_promotion_logo_for_specialty_head", { _promotion_id: state.promo.id, _logo_url: logoPath });
+        if (error) throw error;
+        keepCloudinaryMedia(logoPath);
+      } catch (error) { await cleanupCloudinaryMedia(logoPath); throw error; }
       await loadPromotion(); applyBranding(); renderStats(); renderEvents();
       refreshCachedPromotionSnapshot().catch(error => console.warn("[Startup cache] promotion refresh failed", error));
       notifyPromoBrandChange(); input.value = ""; toast(t("dept_settings_saved"));
@@ -4199,23 +4240,16 @@ function promoPreviewHTML(lang, n, name) {
   const inst = promoInstitutionName(lang);
   return `<div class="pv" dir="${lang === "fr" ? "ltr" : "rtl"}" lang="${lang}"><b>${esc(promoNumberLabel(lang, n))}</b>${name ? `<em>${esc(name)}</em>` : ""}<small class="pv-inst">${esc(inst)}</small></div>`;
 }
-/** رفع شعار الدفعة: التخزين أولاً، وإن رُفض (صلاحيات) نستعمل data-URL للملفات الصغيرة. */
+/** رفع شعار الدفعة إلى Cloudinary بعد تحقق الخادم من صلاحية المسؤول. */
 async function uploadPromoLogo(file) {
-  const ext = ((file.name || "").split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
   if (!tenantOn()) throw new Error("تعذر تحديد الدفعة قبل رفع الشعار.");
-  const path = `promotions/${TENANT.id}/logos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (!error) return path;
-  if (file.size <= 350 * 1024) return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(error); r.readAsDataURL(file); });
-  throw error;
+  const uploaded = await uploadCloudinaryMedia("promotion_logo", file, { promotionId: TENANT.id });
+  return uploaded.reference;
 }
 async function uploadDeptPromoLogo(file) {
   if (!(file instanceof File) || !tenantOn()) throw new Error(t("promo_denied"));
-  const ext = ((file.name || "").split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-  const path = `promotions/${TENANT.id}/logos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (error) throw error;
-  return path;
+  const uploaded = await uploadCloudinaryMedia("promotion_logo", file, { promotionId: TENANT.id });
+  return uploaded.reference;
 }
 let refreshPromoLogoEditor = null;
 function promoAdminHTML() {
@@ -4496,6 +4530,7 @@ function bindPromoAdmin() {
         state.promo.logo = await signedStorageUrl(data[0].logo_url);
       } else await loadPromotion();
       const obsoleteLogo = payload.promotion_logo_url !== undefined && oldLogo && oldLogo !== payload.promotion_logo_url ? oldLogo : null;
+      if (newLogo) keepCloudinaryMedia(newLogo);
       pending = undefined; presetLoaded = false; dirty = false; history = []; $("#pLogo").value = "";
       applyBranding(); renderStats(); renderEvents(); prev();
       setStatus(t("promo_logo_saved_live")); toast(t("promo_saved"));
@@ -4503,7 +4538,7 @@ function bindPromoAdmin() {
       notifyPromoBrandChange();
       if (obsoleteLogo) setTimeout(() => removeStoredPhoto(obsoleteLogo), 5 * 60 * 1000);
     } catch (err) {
-      if (newLogo && newLogo !== oldLogo) removeStoredPhoto(newLogo);
+      if (newLogo && newLogo !== oldLogo) cleanupCloudinaryMedia(newLogo);
       if (uploadStage) toast(t("promo_logo_fail", { msg: err.message || err }), "err");
       else toast(/relation|schema cache|does not exist/i.test(err.message || "") ? t("promo_missing") : t("err_save_failed", { msg: err.message || err }), "err");
     } finally { canvas.style.pointerEvents = ""; controls.forEach(control => { control.disabled = false; }); btn.innerHTML = oldButton; }
@@ -6377,11 +6412,8 @@ function promoRowLogoHTML(p) {
 async function uploadTestimonialImage(file) {
   if (!(file instanceof File) || !file.size) return null;
   if (!validatePhotoFile(file)) throw new Error(t("err_photo_type"));
-  const ext = ((file.name || "").split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-  const path = `testimonials/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
-  const { error } = await db.storage.from("platform-testimonials").upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (error) throw error;
-  return { path, url: db.storage.from("platform-testimonials").getPublicUrl(path).data.publicUrl };
+  const uploaded = await uploadCloudinaryMedia("testimonial", file, { promotionId: null });
+  return { path: uploaded.reference, url: uploaded.reference };
 }
 async function loadPublicTestimonials() {
   const grid = $("#testimonialsGrid");
@@ -6396,7 +6428,7 @@ async function renderTestimonialsTab(panel) {
   const { data, error } = await db.rpc("platform_list_testimonials");
   const rows = Array.isArray(data) ? data : [];
   panel.innerHTML = `<div class="panel-head"><h2>${t("testimonials_manage")}</h2><button class="btn btn-primary btn-sm" id="addTestimonial">${t("testimonials_add")}</button></div>${error ? `<div class="empty">${esc(error.message || error)}</div>` : `<div class="stack">${rows.map(x => `<article class="st-card"><div class="row" style="justify-content:space-between;gap:12px"><div><b>${esc(x.author_name)}</b><p class="muted">${esc(x.quote_ar || x.quote_fr || "")}</p><small class="muted" dir="ltr">${esc(x.publish_at)}${x.hide_at ? ` → ${esc(x.hide_at)}` : ""}</small></div><div class="row"><span class="tag ${x.is_visible ? "tag-A" : "tag-D"}">${x.is_visible ? t("testimonials_visible") : t("testimonials_hidden")}</span><button class="btn btn-ghost btn-sm" data-test-edit="${x.id}">${t("testimonials_edit")}</button><button class="btn btn-danger btn-sm" data-test-delete="${x.id}">${t("testimonials_delete")}</button></div></div></article>`).join("") || `<div class="empty">${t("testimonials_empty")}</div>`}</div>`}`;
-  const open = (x) => { const modal = openModal(`<div class="modal"><div class="modal-head"><h3>${x ? t("testimonials_edit") : t("testimonials_add")}</h3></div><form class="modal-body" id="testimonialForm"><div class="field"><label>${t("testimonials_author")}</label><input name="author_name" required maxlength="160" value="${esc(x?.author_name || "")}"></div><div class="field"><label>${t("testimonials_quote_ar")}</label><textarea name="quote_ar" rows="4">${esc(x?.quote_ar || "")}</textarea></div><div class="field"><label>${t("testimonials_quote_fr")}</label><textarea name="quote_fr" rows="4">${esc(x?.quote_fr || "")}</textarea></div><div class="field"><label>${t("testimonials_image")}</label><input name="image_url" type="url" dir="ltr" value="${esc(x?.image_url || "")}"></div><div class="field"><label>${t("testimonials_upload")}</label><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="grid-2"><div class="field"><label>${t("testimonials_publish")}</label><input name="publish_at" type="datetime-local" required value="${toLocalInput(x?.publish_at) || toLocalInput(new Date().toISOString())}"></div><div class="field"><label>${t("testimonials_hide")}</label><input name="hide_at" type="datetime-local" value="${toLocalInput(x?.hide_at)}"></div></div><label class="row"><input name="is_visible" type="checkbox" ${x?.is_visible === false ? "" : "checked"}> ${t("testimonials_visible")}</label><button class="btn btn-primary btn-block">${t("testimonials_save")}</button></form></div>`); modal.querySelector("#testimonialForm").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const imageFile = v.image_file instanceof File && v.image_file.size ? v.image_file : null; let uploaded = null; try { if (imageFile) uploaded = await uploadTestimonialImage(imageFile); const { error: saveError } = await db.rpc("platform_save_testimonial", { _id:x?.id || null, _author_name:v.author_name, _quote_ar:v.quote_ar, _quote_fr:v.quote_fr, _image_url:uploaded?.url || v.image_url || null, _publish_at:new Date(v.publish_at).toISOString(), _hide_at:v.hide_at ? new Date(v.hide_at).toISOString() : null, _is_visible:!!v.is_visible, _sort_order:Number(x?.sort_order || 0) }); if (saveError) { if (uploaded) await db.storage.from("platform-testimonials").remove([uploaded.path]); throw saveError; } closeModals(); toast(t("testimonials_saved")); renderTestimonialsTab(panel); } catch (saveError) { toast(saveError.message || String(saveError), "err"); } }; };
+  const open = (x) => { const modal = openModal(`<div class="modal"><div class="modal-head"><h3>${x ? t("testimonials_edit") : t("testimonials_add")}</h3></div><form class="modal-body" id="testimonialForm"><div class="field"><label>${t("testimonials_author")}</label><input name="author_name" required maxlength="160" value="${esc(x?.author_name || "")}"></div><div class="field"><label>${t("testimonials_quote_ar")}</label><textarea name="quote_ar" rows="4">${esc(x?.quote_ar || "")}</textarea></div><div class="field"><label>${t("testimonials_quote_fr")}</label><textarea name="quote_fr" rows="4">${esc(x?.quote_fr || "")}</textarea></div><div class="field"><label>${t("testimonials_image")}</label><input name="image_url" type="url" dir="ltr" value="${esc(x?.image_url || "")}"></div><div class="field"><label>${t("testimonials_upload")}</label><input name="image_file" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="grid-2"><div class="field"><label>${t("testimonials_publish")}</label><input name="publish_at" type="datetime-local" required value="${toLocalInput(x?.publish_at) || toLocalInput(new Date().toISOString())}"></div><div class="field"><label>${t("testimonials_hide")}</label><input name="hide_at" type="datetime-local" value="${toLocalInput(x?.hide_at)}"></div></div><label class="row"><input name="is_visible" type="checkbox" ${x?.is_visible === false ? "" : "checked"}> ${t("testimonials_visible")}</label><button class="btn btn-primary btn-block">${t("testimonials_save")}</button></form></div>`); modal.querySelector("#testimonialForm").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const imageFile = v.image_file instanceof File && v.image_file.size ? v.image_file : null; let uploaded = null; try { if (imageFile) uploaded = await uploadTestimonialImage(imageFile); const { error: saveError } = await db.rpc("platform_save_testimonial", { _id:x?.id || null, _author_name:v.author_name, _quote_ar:v.quote_ar, _quote_fr:v.quote_fr, _image_url:uploaded?.url || v.image_url || null, _publish_at:new Date(v.publish_at).toISOString(), _hide_at:v.hide_at ? new Date(v.hide_at).toISOString() : null, _is_visible:!!v.is_visible, _sort_order:Number(x?.sort_order || 0) }); if (saveError) { if (uploaded) await cleanupCloudinaryMedia(uploaded.path); throw saveError; } if(uploaded) keepCloudinaryMedia(uploaded.path); closeModals(); toast(t("testimonials_saved")); renderTestimonialsTab(panel); } catch (saveError) { toast(saveError.message || String(saveError), "err"); } }; };
   $("#addTestimonial").onclick = () => open(null); $$('[data-test-edit]', panel).forEach(b => b.onclick = () => open(rows.find(x => x.id === b.dataset.testEdit))); $$('[data-test-delete]', panel).forEach(b => b.onclick = async () => { const { error: deleteError } = await db.rpc("platform_delete_testimonial", { _id:b.dataset.testDelete }); if (deleteError) { toast(deleteError.message || String(deleteError), "err"); return; } toast(t("testimonials_deleted")); renderTestimonialsTab(panel); });
 }
 async function renderPromosTab(panel) {
@@ -6504,13 +6536,11 @@ async function renderPromosTab(panel) {
 async function uploadInstitutionLogo(file, institutionId) {
   if (!(file instanceof File) || !institutionId) throw new Error("تعذر تحديد ملف المؤسسة.");
   if (!validatePhotoFile(file)) throw new Error(t("err_photo_type"));
-  const ext = ((file.name || "").split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-  const path = `institutions/${institutionId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error: uploadError } = await db.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-  if (uploadError) throw uploadError;
-  const { error } = await db.rpc("platform_update_institution_logo", { _institution_id: institutionId, _logo_url: path });
-  if (error) { db.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {}); throw error; }
-  return path;
+  const uploaded = await uploadCloudinaryMedia("institution_logo", file, { institutionId, promotionId: null });
+  const { error } = await db.rpc("platform_update_institution_logo", { _institution_id: institutionId, _logo_url: uploaded.reference });
+  if (error) { await cleanupCloudinaryMedia(uploaded.reference); throw error; }
+  keepCloudinaryMedia(uploaded.reference);
+  return uploaded.reference;
 }
 function headFieldsHTML() {
   return `<div class="grid-2">

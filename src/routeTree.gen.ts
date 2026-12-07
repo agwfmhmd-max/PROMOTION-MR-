@@ -19,6 +19,9 @@ import { Route as ApiPublicAdminCreateHeadRouteImport } from './routes/api/publi
 import { Route as ApiPublicGraduatePhotosAssetRouteImport } from './routes/api/public/graduate-photos/asset'
 import { Route as ApiPublicGraduatePhotosCleanupUnmatchedRouteImport } from './routes/api/public/graduate-photos/cleanup-unmatched'
 import { Route as ApiPublicGraduatePhotosSignUploadRouteImport } from './routes/api/public/graduate-photos/sign-upload'
+import { Route as ApiPublicMediaAssetRouteImport } from './routes/api/public/media/asset'
+import { Route as ApiPublicMediaCleanupRouteImport } from './routes/api/public/media/cleanup'
+import { Route as ApiPublicMediaUploadRouteImport } from './routes/api/public/media/upload'
 import { Route as ApiPublicPromoManifestRouteImport } from './routes/api/public/promo/manifest'
 import { Route as ApiPublicPromoProvisionRouteImport } from './routes/api/public/promo/provision'
 import { Route as ApiPublicPromoPwaIconRouteImport } from './routes/api/public/promo/pwa-icon'
@@ -83,6 +86,21 @@ const ApiPublicGraduatePhotosSignUploadRoute =
     path: '/api/public/graduate-photos/sign-upload',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicMediaAssetRoute = ApiPublicMediaAssetRouteImport.update({
+  id: '/api/public/media/asset',
+  path: '/api/public/media/asset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMediaCleanupRoute = ApiPublicMediaCleanupRouteImport.update({
+  id: '/api/public/media/cleanup',
+  path: '/api/public/media/cleanup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicMediaUploadRoute = ApiPublicMediaUploadRouteImport.update({
+  id: '/api/public/media/upload',
+  path: '/api/public/media/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPromoManifestRoute = ApiPublicPromoManifestRouteImport.update({
   id: '/api/public/promo/manifest',
   path: '/api/public/promo/manifest',
@@ -126,6 +144,9 @@ export interface FileRoutesByFullPath {
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
   '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
+  '/api/public/media/asset': typeof ApiPublicMediaAssetRoute
+  '/api/public/media/cleanup': typeof ApiPublicMediaCleanupRoute
+  '/api/public/media/upload': typeof ApiPublicMediaUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -144,6 +165,9 @@ export interface FileRoutesByTo {
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
   '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
+  '/api/public/media/asset': typeof ApiPublicMediaAssetRoute
+  '/api/public/media/cleanup': typeof ApiPublicMediaCleanupRoute
+  '/api/public/media/upload': typeof ApiPublicMediaUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -163,6 +187,9 @@ export interface FileRoutesById {
   '/api/public/graduate-photos/asset': typeof ApiPublicGraduatePhotosAssetRoute
   '/api/public/graduate-photos/cleanup-unmatched': typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   '/api/public/graduate-photos/sign-upload': typeof ApiPublicGraduatePhotosSignUploadRoute
+  '/api/public/media/asset': typeof ApiPublicMediaAssetRoute
+  '/api/public/media/cleanup': typeof ApiPublicMediaCleanupRoute
+  '/api/public/media/upload': typeof ApiPublicMediaUploadRoute
   '/api/public/promo/manifest': typeof ApiPublicPromoManifestRoute
   '/api/public/promo/provision': typeof ApiPublicPromoProvisionRoute
   '/api/public/promo/pwa-icon': typeof ApiPublicPromoPwaIconRoute
@@ -183,6 +210,9 @@ export interface FileRouteTypes {
     | '/api/public/graduate-photos/asset'
     | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
+    | '/api/public/media/asset'
+    | '/api/public/media/cleanup'
+    | '/api/public/media/upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -201,6 +231,9 @@ export interface FileRouteTypes {
     | '/api/public/graduate-photos/asset'
     | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
+    | '/api/public/media/asset'
+    | '/api/public/media/cleanup'
+    | '/api/public/media/upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -219,6 +252,9 @@ export interface FileRouteTypes {
     | '/api/public/graduate-photos/asset'
     | '/api/public/graduate-photos/cleanup-unmatched'
     | '/api/public/graduate-photos/sign-upload'
+    | '/api/public/media/asset'
+    | '/api/public/media/cleanup'
+    | '/api/public/media/upload'
     | '/api/public/promo/manifest'
     | '/api/public/promo/provision'
     | '/api/public/promo/pwa-icon'
@@ -238,6 +274,9 @@ export interface RootRouteChildren {
   ApiPublicGraduatePhotosAssetRoute: typeof ApiPublicGraduatePhotosAssetRoute
   ApiPublicGraduatePhotosCleanupUnmatchedRoute: typeof ApiPublicGraduatePhotosCleanupUnmatchedRoute
   ApiPublicGraduatePhotosSignUploadRoute: typeof ApiPublicGraduatePhotosSignUploadRoute
+  ApiPublicMediaAssetRoute: typeof ApiPublicMediaAssetRoute
+  ApiPublicMediaCleanupRoute: typeof ApiPublicMediaCleanupRoute
+  ApiPublicMediaUploadRoute: typeof ApiPublicMediaUploadRoute
   ApiPublicPromoManifestRoute: typeof ApiPublicPromoManifestRoute
   ApiPublicPromoProvisionRoute: typeof ApiPublicPromoProvisionRoute
   ApiPublicPromoPwaIconRoute: typeof ApiPublicPromoPwaIconRoute
@@ -318,6 +357,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGraduatePhotosSignUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/media/asset': {
+      id: '/api/public/media/asset'
+      path: '/api/public/media/asset'
+      fullPath: '/api/public/media/asset'
+      preLoaderRoute: typeof ApiPublicMediaAssetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/media/cleanup': {
+      id: '/api/public/media/cleanup'
+      path: '/api/public/media/cleanup'
+      fullPath: '/api/public/media/cleanup'
+      preLoaderRoute: typeof ApiPublicMediaCleanupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/media/upload': {
+      id: '/api/public/media/upload'
+      path: '/api/public/media/upload'
+      fullPath: '/api/public/media/upload'
+      preLoaderRoute: typeof ApiPublicMediaUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/promo/manifest': {
       id: '/api/public/promo/manifest'
       path: '/api/public/promo/manifest'
@@ -377,6 +437,9 @@ const rootRouteChildren: RootRouteChildren = {
     ApiPublicGraduatePhotosCleanupUnmatchedRoute,
   ApiPublicGraduatePhotosSignUploadRoute:
     ApiPublicGraduatePhotosSignUploadRoute,
+  ApiPublicMediaAssetRoute: ApiPublicMediaAssetRoute,
+  ApiPublicMediaCleanupRoute: ApiPublicMediaCleanupRoute,
+  ApiPublicMediaUploadRoute: ApiPublicMediaUploadRoute,
   ApiPublicPromoManifestRoute: ApiPublicPromoManifestRoute,
   ApiPublicPromoProvisionRoute: ApiPublicPromoProvisionRoute,
   ApiPublicPromoPwaIconRoute: ApiPublicPromoPwaIconRoute,

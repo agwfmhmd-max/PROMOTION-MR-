@@ -221,18 +221,20 @@ async function encryptPayload(
   const localKeys = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
     "deriveBits",
   ]);
-  const localPublicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", localKeys.publicKey));
+  const localPublicBytes = new Uint8Array(
+    await crypto.subtle.exportKey("raw", localKeys.publicKey),
+  );
 
   const sharedSecret = new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "ECDH", public: uaPublicKey }, localKeys.privateKey, 256),
+    await crypto.subtle.deriveBits(
+      { name: "ECDH", public: uaPublicKey },
+      localKeys.privateKey,
+      256,
+    ),
   );
 
   const encoder = new TextEncoder();
-  const keyInfo = concatBytes(
-    encoder.encode("WebPush: info\0"),
-    uaPublicBytes,
-    localPublicBytes,
-  );
+  const keyInfo = concatBytes(encoder.encode("WebPush: info\0"), uaPublicBytes, localPublicBytes);
   const ikm = await hkdf(authBytes, sharedSecret, keyInfo, 32);
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
