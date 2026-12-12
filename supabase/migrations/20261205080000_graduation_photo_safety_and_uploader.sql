@@ -55,9 +55,8 @@ create or replace function public.can_upload_graduation_photos(_promotion_id uui
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select exists (
     select 1 from public.admins a
-    where a.user_id = auth.uid() and a.role = 'super_admin'
-      and coalesce(a.is_active, true) and a.is_platform is not true
-      and a.promotion_id = _promotion_id
+    where a.user_id = auth.uid() and coalesce(a.is_active, true)
+      and ((a.role = 'super_admin' and a.promotion_id = _promotion_id) or a.is_platform)
   ) or exists (
     select 1 from public.graduation_photo_uploaders u
     where u.promotion_id = _promotion_id and u.user_id = auth.uid() and u.is_active

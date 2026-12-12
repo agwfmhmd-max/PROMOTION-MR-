@@ -124,15 +124,15 @@
     if (Number(result?.recording_failed) > 0) {
       return tr(
         bridge,
-        `أُنجزت بعض عمليات Cloudinary لكن تعذر حفظ سجلها؛ ستصبح إعادة المطالبة ممكنة بعد ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} دقيقة.`,
-        `Certaines opérations Cloudinary ont été effectuées, mais leur journal n’a pas été enregistré ; une nouvelle tentative sera possible dans ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} minutes.`,
+        `أُنجزت بعض عمليات التنظيف لكن تعذر حفظ سجلها؛ ستصبح إعادة المطالبة ممكنة بعد ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} دقيقة.`,
+        `Certaines opérations de nettoyage ont été effectuées, mais leur journal n’a pas été enregistré ; une nouvelle tentative sera possible dans ${Math.ceil(Number(result.recovery_after_seconds || 900) / 60)} minutes.`,
       );
     }
     if (Number(result?.failed) > 0) {
       return tr(
         bridge,
-        `تعذر حذف ${Number(result.failed)} أصل من Cloudinary؛ سُجل الفشل ويمكن إعادة المحاولة.`,
-        `${Number(result.failed)} ressource(s) Cloudinary n’ont pas pu être supprimées ; l’échec est enregistré et une nouvelle tentative est possible.`,
+        `تعذر حذف ${Number(result.failed)} صورة غير مطابقة؛ سُجل الفشل ويمكن إعادة المحاولة.`,
+        `${Number(result.failed)} photo(s) non correspondante(s) n’ont pas pu être supprimées ; l’échec est enregistré et une nouvelle tentative est possible.`,
       );
     }
     if (result?.claimed === 0) {
@@ -489,7 +489,7 @@
     const root = openPhotoDialog(
       bridge,
       `<div class="modal-head"><h3>${tr(bridge, "تسجيل قالب الوجه بموافقة صريحة", "Enregistrer le modèle facial avec consentement")}</h3><button class="icon-btn" data-photo-close aria-label="${tr(bridge, "إغلاق", "Fermer")}">×</button></div>
-      <div class="modal-body"><p class="graduate-muted">${tr(bridge, "يُستخدم القالب لمطابقة صور التخرج داخل دفعتك فقط. لا تُحفظ صورة الكاميرا ولا تُرفع إلى Cloudinary؛ يُرسل واصف رقمي فقط. التسجيل اختياري، ويمكنك تحديث القالب لاحقاً بموافقة جديدة. المطابقة الآلية ليست مضمونة تماماً.", "Le modèle sert uniquement à rechercher vos photos dans votre promotion. La photo de la caméra n’est ni enregistrée ni téléversée vers Cloudinary ; seul un descripteur numérique est transmis. L’inscription est facultative et le modèle peut être mis à jour avec un nouveau consentement. La reconnaissance automatique n’est pas infaillible.")}</p>
+      <div class="modal-body"><p class="graduate-muted">${tr(bridge, "يُستخدم القالب لمطابقة صور التخرج داخل دفعتك فقط. لا تُحفظ صورة الكاميرا ولا تُرفع؛ يُرسل واصف رقمي فقط. التسجيل اختياري، ويمكنك تحديث القالب لاحقاً بموافقة جديدة. المطابقة الآلية ليست مضمونة تماماً.", "Le modèle sert uniquement à rechercher vos photos dans votre promotion. La photo de la caméra n’est ni enregistrée ni téléversée ; seul un descripteur numérique est transmis. L’inscription est facultative et le modèle peut être mis à jour avec un nouveau consentement. La reconnaissance automatique n’est pas infaillible.")}</p>
       <label class="graduation-consent"><input id="graduationFaceConsent" type="checkbox"><span>${tr(bridge, "أوافق على معالجة قالب وجهي لمطابقة صور التخرج وفق الشرح أعلاه.", "Je consens au traitement de mon modèle facial pour rechercher mes photos de fin d’études, comme expliqué ci-dessus.")}</span></label>
       <video id="graduationFaceVideo" class="graduation-photo-video" playsinline muted></video><p id="graduationFaceStatus" class="graduation-status-line" aria-live="polite"></p>
       <div class="graduate-actions"><button type="button" class="btn btn-ghost" id="graduationCameraStart">${tr(bridge, "السماح بالكاميرا", "Autoriser la caméra")}</button><button type="button" class="btn btn-primary" id="graduationFaceCapture" disabled>${tr(bridge, "استخراج القالب وحفظه", "Extraire et enregistrer le modèle")}</button><button type="button" class="btn btn-ghost" data-photo-close>${tr(bridge, "إلغاء", "Annuler")}</button></div></div>`,
@@ -836,7 +836,7 @@
         batch_id: batchId,
         asset_id: ctx.assetId,
       });
-      updateRow(ctx, tr(bridge, "رفع الصورة إلى Cloudinary…", "Téléversement vers Cloudinary…"), 0);
+      updateRow(ctx, tr(bridge, "رفع الصورة…", "Téléversement de la photo…"), 0);
       const cloudAsset = await uploadToCloudinary(
         signed.cloud_name,
         signed.api_key,
@@ -994,7 +994,7 @@
     card.id = "graduationPhotoManagerCard";
     card.className = "graduate-card graduation-photo-card";
     const uploadMarkup = canUpload
-      ? `<p class="graduate-muted">${tr(bridge, canReview ? "اختر حتى 500 صورة للدفعة. تُرفع الصور مباشرة إلى Cloudinary كأصول authenticated، وتُحلل الوجوه في المتصفح. صلاحية الرفع لا تمنح صلاحية المراجعة." : "هذه صلاحية رفع محدودة: يمكنك رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة، ولا يمكنك مراجعة المطابقات أو إدارة مسؤولي الألبوم.", canReview ? "Sélectionnez jusqu’à 500 photos par lot. Les originaux sont téléversés vers Cloudinary en accès authenticated et les visages sont analysés dans le navigateur. Le droit de téléversement ne donne pas le droit de vérification." : "Ce rôle est limité au téléversement : vous pouvez envoyer des photos, reprendre vos lots et réessayer le nettoyage, mais vous ne pouvez ni vérifier les correspondances ni gérer les responsables.")}</p>
+      ? `<p class="graduate-muted">${tr(bridge, canReview ? "اختر الصور المراد رفعها للدفعة. تُحلل الوجوه في المتصفح. صلاحية الرفع لا تمنح صلاحية المراجعة." : "هذه صلاحية رفع محدودة: يمكنك رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة، ولا يمكنك مراجعة المطابقات أو إدارة مسؤولي الألبوم.", canReview ? "Sélectionnez les photos à téléverser pour la promotion. Les visages sont analysés dans le navigateur. Le droit de téléversement ne donne pas le droit de vérification." : "Ce rôle est limité au téléversement : vous pouvez envoyer des photos, reprendre vos lots et réessayer le nettoyage, mais vous ne pouvez ni vérifier les correspondances ni gérer les responsables.")}</p>
       <label>${tr(bridge, "صور الدفعة", "Photos de la promotion")}<input id="graduationPhotoFiles" class="graduate-file" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple></label>
       <div class="graduate-actions"><button type="button" class="btn btn-primary btn-sm" id="graduationPhotoUpload">${tr(bridge, "بدء رفع الدفعة", "Démarrer le téléversement")}</button><button type="button" class="btn btn-ghost btn-sm" id="graduationPhotoRetry" hidden>${tr(bridge, "إعادة محاولة الصور الفاشلة", "Réessayer les photos échouées")}</button></div>
       <div class="graduation-progress" aria-hidden="true"><span id="graduationPhotoOverallProgress" style="width:0%"></span></div><p id="graduationPhotoUploadStatus" class="graduation-status-line" aria-live="polite"></p><div id="graduationPhotoUploadRows" class="graduation-upload-list"></div><hr><h4>${tr(bridge, "الدفعات الأخيرة", "Lots récents")}</h4><div data-batch-list class="graduation-batch-list"></div>`
@@ -1208,7 +1208,11 @@
         if (!files.length || files.length > MAX_FILES)
           return notify(
             bridge,
-            tr(bridge, "اختر من صورة واحدة إلى 500 صورة فقط.", "Sélectionnez de 1 à 500 photos."),
+            tr(
+              bridge,
+              "عدد الصور المختارة غير مسموح؛ اختر مجموعة أصغر.",
+              "Le nombre de photos sélectionnées n’est pas autorisé ; choisissez un groupe plus petit.",
+            ),
             "err",
           );
         const invalid = files.find(

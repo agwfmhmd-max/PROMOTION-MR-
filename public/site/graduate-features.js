@@ -76,10 +76,10 @@
       "ألبوم التخرج": "Album de fin d’études",
       "إدارة ألبوم الصور": "Gérer l’album photo",
       "إدارة ألبوم صور التخرج": "Gestion de l’album photo de fin d’études",
-      "المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة.":
-        "Seul l’administrateur général peut activer l’album pour une promotion précise. Cette page ne confère pas les droits du président de promotion.",
-      "ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.":
-        "Téléversez les photos de la promotion, jusqu’à 500 par lot, puis vérifiez les correspondances incertaines avant confirmation.",
+      "يمكنك تفعيل الألبوم لهذه الدفعة ورفع صورها ومراجعة المطابقات غير المؤكدة قبل تأكيدها.":
+        "Vous pouvez activer l’album pour cette promotion, téléverser ses photos et vérifier les correspondances incertaines avant confirmation.",
+      "ارفع صور الدفعة ثم راجع المطابقات غير المؤكدة قبل تأكيدها.":
+        "Téléversez les photos de la promotion, puis vérifiez les correspondances incertaines avant confirmation.",
       "ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل.":
         "L’album n’est pas encore activé pour cette promotion. L’administrateur général peut l’activer depuis cette page ; vous ne disposez pas de ce droit.",
       "صلاحيتك تقتصر على رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة. لا يمكنك مراجعة المطابقات أو إدارة الألبوم.":
@@ -827,6 +827,21 @@
           if (kind === "otp") {
             const { error } = await bridge.db.auth.updateUser({ password });
             if (error) throw error;
+            /* إن كان البريد قد غُيّر حديثاً يُعتبر الآن موثَّقاً (أثبت الخريج ملكيته برمز البريد) */
+            session(bridge)
+              .then((current) =>
+                current?.access_token
+                  ? fetch("/api/public/graduate-password-reset", {
+                      method: "POST",
+                      headers: {
+                        "content-type": "application/json",
+                        Authorization: `Bearer ${current.access_token}`,
+                      },
+                      body: JSON.stringify({ action: "email_code_done" }),
+                    })
+                  : null,
+              )
+              .catch(() => null);
             passwordRecoveryActive = false;
             close();
             notify(
@@ -2585,12 +2600,12 @@
       return notify(bridge, "لا تملك صلاحية إدارة ألبوم هذه الدفعة.", "err");
     const photosEnabled = bridge.state?.promo?.graduation_photos_enabled === true;
     const note = isPlatformAdmin
-      ? "المشرف العام يتيح الألبوم لدفعة محددة فقط. هذه الصفحة لا تمنح صلاحية رئيس الدفعة."
+      ? "يمكنك تفعيل الألبوم لهذه الدفعة ورفع صورها ومراجعة المطابقات غير المؤكدة قبل تأكيدها."
       : !photosEnabled
         ? "ألبوم التخرج غير مفعّل لهذه الدفعة بعد. يفعّله المشرف العام من هذه الصفحة؛ لا تملك صلاحية التفعيل."
         : isUploader
           ? "صلاحيتك تقتصر على رفع الصور واستكمال دفعاتك وإعادة محاولة تنظيف الصور غير المطابقة. لا يمكنك مراجعة المطابقات أو إدارة الألبوم."
-          : "ارفع صور الدفعة، بحد أقصى 500 صورة في الدفعة الواحدة، ثم راجع المطابقات غير المؤكدة قبل تأكيدها.";
+          : "ارفع صور الدفعة ثم راجع المطابقات غير المؤكدة قبل تأكيدها.";
     const showControls = isPlatformAdmin || (photosEnabled && (isHead || canUpload));
     const root = modal(
       bridge,

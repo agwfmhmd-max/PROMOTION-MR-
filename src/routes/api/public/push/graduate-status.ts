@@ -195,16 +195,26 @@ async function subscriptionsForUsers(
   userIds: string[],
   promotionId: string,
   headers: Record<string, string>,
+  anyPromotion = false,
 ): Promise<TargetSubscription[] | null> {
   if (!userIds.length) return [];
-  const query = new URLSearchParams({
+  const params: Record<string, string> = {
     select: "id,user_id,endpoint,p256dh,auth,lang",
     user_id: `in.(${userIds.join(",")})`,
-    promotion_id: `eq.${promotionId}`,
     is_active: "eq.true",
     limit: "500",
-  });
-  return selectRows<TargetSubscription>("push_subscriptions", query, headers);
+  };
+  /* المشرف الرئيسي يدير كل الدفعات: جهازه يستقبل حتى لو فعّل الإشعارات من دفعة أخرى */
+  if (!anyPromotion) params.promotion_id = `eq.${promotionId}`;
+  const rows = await selectRows<TargetSubscription>(
+    "push_subscriptions",
+    new URLSearchParams(params),
+    headers,
+  );
+  if (!rows || !anyPromotion) return rows;
+  const byEndpoint = new Map<string, TargetSubscription>();
+  rows.forEach((row) => byEndpoint.set(row.endpoint, row));
+  return [...byEndpoint.values()];
 }
 
 /** أجهزة خريجي هذه الدفعة فقط: اشتراكات الدفعة نفسها المربوطة بحسابات خريجين تابعين لها. */
@@ -474,12 +484,29 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             is_active: "eq.true",
             limit: "50",
           });
+          let platformFallback = false;
           let recipients = (
             (await selectRows<UserRow>("promotion_staff", staffQuery, headers)) ?? []
           )
             .map((row) => row.user_id)
             .filter((id): id is string => !!id);
           if (!recipients.length) {
+            /* لا مسؤول مالية لهذه الدفعة ← رئيس الدفعة */
+            const headQuery = new URLSearchParams({
+              select: "user_id",
+              promotion_id: `eq.${promotionId}`,
+              role: "eq.super_admin",
+              is_platform: "eq.false",
+              is_active: "eq.true",
+              limit: "20",
+            });
+            recipients = ((await selectRows<UserRow>("admins", headQuery, headers)) ?? [])
+              .map((row) => row.user_id)
+              .filter((id): id is string => !!id);
+          }
+          if (!recipients.length) {
+            /* لا رئيس دفعة أيضاً ← المشرف الرئيسي */
+            platformFallback = true;
             const platformQuery = new URLSearchParams({
               select: "user_id",
               is_platform: "eq.true",
@@ -494,6 +521,7 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             [...new Set(recipients)],
             promotionId,
             headers,
+            platformFallback,
           );
           if (subscriptions === null) {
             recentSubmitted.delete(pending.id);

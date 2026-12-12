@@ -56,7 +56,8 @@ export const Route = createFileRoute("/api/public/promo/manifest")({
           const manifest = {
             id: startUrl,
             name,
-            short_name: `${short} ${promotion.number}`.slice(0, 20),
+            /* الاسم المختصر الظاهر تحت أيقونة التطبيق: Promo 18 */
+            short_name: `Promo ${promotion.number}`.slice(0, 12),
             description: `${short} — ${labelFr} / ${labelAr}`,
             start_url: startUrl,
             scope,

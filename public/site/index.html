@@ -2247,10 +2247,12 @@ function watchPasswordResetRequests() {
 }
 async function renderPasswordResetAdmin() {
   const body = $("#passwordResetAdminBody"); if (!body) return;
-  const [modeResult, listResult] = await Promise.all([
+  const [modeResult, listResult, promoResult] = await Promise.all([
     db.rpc("get_password_reset_mode"),
-    db.rpc("platform_list_graduate_password_reset_requests", { _status: null })
+    db.rpc("platform_list_graduate_password_reset_requests", { _status: null }),
+    db.from("promotions").select("id,number,name_ar,slug").order("number", { ascending: true })
   ]);
+  state.pwChgPromos = promoResult.data || [];
   if (!$("#passwordResetAdminBody")) return;
   const mode = modeResult.data === "email_code" ? "email_code" : "approval";
   const rows = listResult.data || [];
@@ -2262,8 +2264,36 @@ async function renderPasswordResetAdmin() {
       <label class="row" style="gap:8px;align-items:flex-start;cursor:pointer;margin:6px 0"><input type="radio" name="pwResetMode" value="email_code" ${mode === "email_code" ? "checked" : ""} style="margin-top:4px"><span><b>رمز تحقق على البريد</b><br><small class="muted">يصل الخريج رمز إلى إيميله، وعند إدخاله صحيحًا يعيّن كلمة المرور فورًا دون تدخلك.</small></span></label>
       <button class="btn btn-primary btn-sm" id="pwResetModeSave" style="margin-top:8px">حفظ الطريقة</button>
     </section>
+    <section class="st-card" style="margin-bottom:12px">
+      <h4 style="font-weight:900;margin:0 0 6px">تغيير بريد خريج (فقد هاتفه وبريده)</h4>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">يبقى حسابه وكل بياناته كما هي، ويتغير البريد فقط. بعدها يضغط الخريج «نسيت كلمة المرور» ويدخل رقم التسجيل والبريد الجديد فيصله رمز تحقق على البريد الجديد.</p>
+      <label>الدفعة<select id="pwChgPromo" class="input">${(state.pwChgPromos || []).map(p => `<option value="${esc(p.id)}" ${p.id === TENANT.id ? "selected" : ""}>${esc(p.number)} — ${esc(p.name_ar || p.slug || "")}</option>`).join("")}</select></label>
+      <label>رقم تسجيل الخريج<input id="pwChgReg" class="input" dir="ltr" maxlength="40"></label>
+      <label>البريد الجديد<input id="pwChgEmail" class="input" type="email" dir="ltr" maxlength="254"></label>
+      <label class="row" style="gap:8px;cursor:pointer;margin:6px 0"><input type="checkbox" id="pwChgRevoke" checked><span>إلغاء كلمة المرور الحالية (موصى به لأن الهاتف والبريد القديم مفقودان)</span></label>
+      <button class="btn btn-primary btn-sm" id="pwChgSave">تغيير البريد</button>
+    </section>
     <h4 style="font-weight:900;margin:8px 0">الطلبات ${listResult.error ? "" : `(${rows.filter(r => r.status === "pending").length} قيد الانتظار)`}</h4>
     ${listResult.error ? `<div class="empty">${esc(listResult.error.message)}</div>` : !rows.length ? `<div class="empty">لا توجد طلبات.</div>` : `<div class="table-wrap"><table><thead><tr><th>الدفعة</th><th>الخريج</th><th>رقم التسجيل</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.promotion_number)}</td><td>${esc(r.full_name || "—")}<br><small class="muted" dir="ltr">${esc(r.email)}</small></td><td dir="ltr">${esc(r.registration_number)}</td><td>${esc(label[r.status] || r.status)}${r.rejection_reason ? `<br><small class="muted">${esc(r.rejection_reason)}</small>` : ""}</td><td>${esc(new Date(r.created_at).toLocaleString("fr-FR"))}</td><td>${r.status === "pending" ? `<div class="row" style="gap:6px"><button class="btn btn-primary btn-sm" data-pw-decide="approved" data-id="${esc(r.id)}">قبول</button><button class="btn btn-ghost btn-sm" data-pw-decide="rejected" data-id="${esc(r.id)}">رفض</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div>`}`;
+  const chg = $("#pwChgSave");
+  if (chg) chg.onclick = async () => {
+    const promotion_id = ($("#pwChgPromo") || {}).value || TENANT.id;
+    const registration_number = $("#pwChgReg").value.trim();
+    const new_email = $("#pwChgEmail").value.trim();
+    if (!registration_number || !new_email) return toast("أدخل رقم التسجيل والبريد الجديد.", "err");
+    if (!window.confirm(`تأكيد تغيير بريد الخريج صاحب الرقم ${registration_number} إلى ${new_email}؟`)) return;
+    chg.disabled = true;
+    try {
+      const { data: sessionData } = await db.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const response = await fetch("/api/public/graduate-password-reset", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "admin_change_email", promotion_id, registration_number, new_email, revoke_password: $("#pwChgRevoke").checked }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر تغيير البريد.");
+      toast(`تم تغيير بريد ${result.full_name || "الخريج"} إلى ${result.new_email}. اطلب منه الضغط على «نسيت كلمة المرور» لتعيين كلمة مرور جديدة.`);
+      $("#pwChgReg").value = ""; $("#pwChgEmail").value = "";
+    } catch (error) { toast(error.message, "err"); }
+    chg.disabled = false;
+  };
   const save = $("#pwResetModeSave");
   if (save) save.onclick = async () => {
     const value = (body.querySelector('input[name="pwResetMode"]:checked') || {}).value;
@@ -3598,6 +3628,7 @@ function renderStudents(panel) {
     }).catch(()=>{state.graduatePaymentStatusLoading=null;state.graduatePaymentStatusFailed=promoId;if(panel.isConnected)renderStudents(panel);});
   }
   const showPaymentStatus = Array.isArray(paymentRows);
+  const hideStudentActions = isSuper() && !isPlatform(); /* رئيس الدفعة يطّلع فقط: لا أعمدة إجراءات */
   let list = visibleStudents();
   if (isSuper() && state.filterSpec !== "all") list = list.filter(s => s.specialty_id === state.filterSpec);
   if (state.query) {
@@ -3634,7 +3665,7 @@ function renderStudents(panel) {
     <div class="table-wrap"><table>
       <thead><tr>
         <th>#</th><th>${t("th_photo")}</th><th>${t("th_full_name")}</th><th>${t("th_reg_number")}</th><th>${t("th_phone")}</th>
-        <th>${t("th_sash")}</th><th>${t("th_certificate")}</th>${showPaymentStatus ? `<th>${state.lang==='fr'?'Adhésion':'حالة الاشتراك'}</th>` : ""}<th>${t("th_specialty")}</th><th>${t("th_category")}</th><th>${t("th_date_added")}</th><th>${t("th_actions")}</th>
+        <th>${t("th_sash")}</th><th>${t("th_certificate")}</th>${showPaymentStatus ? `<th>${state.lang==='fr'?'Adhésion':'حالة الاشتراك'}</th>` : ""}<th>${t("th_specialty")}</th><th>${t("th_category")}</th><th>${t("th_date_added")}</th>${hideStudentActions ? "" : `<th>${t("th_actions")}</th>`}
       </tr></thead>
       <tbody>${list.length ? shownList.map(s => `
         <tr>
@@ -3649,7 +3680,7 @@ function renderStudents(panel) {
           <td>${esc(specName(s.specialty_id))}</td>
           <td>${categoryOf(paymentOrderOf(s)) && categoryVisible(categoryOf(paymentOrderOf(s))) ? `<span class="tag tag-${categoryOf(paymentOrderOf(s))}">${categoryOf(paymentOrderOf(s))}</span>` : '<span class="muted">—</span>'}</td>
           <td>${pmDate.format(new Date(s.created_at))}</td>
-          <td>
+          ${hideStudentActions ? "" : `<td>
             <div class="row" style="gap:6px">
               ${isSuper() ? `
                 <button class="btn btn-ghost btn-sm" data-up="${s.id}" title="${t("tooltip_up")}">▲</button>
@@ -3657,8 +3688,8 @@ function renderStudents(panel) {
               ${canModifyStudent(s) ? `<button class="btn btn-ghost btn-sm" data-edit="${s.id}">${t("btn_edit")}</button>
               ${isPlatform() ? `<button class="btn btn-danger btn-sm" data-del="${s.id}">${t("btn_delete")}</button>` : ""}` : `<span class="lock-note" title="${esc(t("student_locked"))}">🔒 ${t("student_locked_short")}</span>`}
             </div>
-          </td>
-        </tr>`).join("") : `<tr><td colspan="${showPaymentStatus?12:11}" class="empty">${t("no_students")}</td></tr>`}
+          </td>`}
+        </tr>`).join("") : `<tr><td colspan="${(showPaymentStatus?12:11) - (hideStudentActions?1:0)}" class="empty">${t("no_students")}</td></tr>`}
       </tbody>
     </table></div>
     ${totalStudents > shownList.length ? `<div class="row" style="justify-content:center;gap:10px;margin:14px 0;flex-wrap:wrap"><span class="muted" style="align-self:center">${shownList.length} / ${totalStudents}</span><button class="btn btn-ghost" id="moreStudents">${state.lang === "fr" ? "Afficher plus" : "عرض المزيد"}</button><button class="btn btn-ghost" id="allStudents">${state.lang === "fr" ? "Tout afficher" : "عرض الكل"}</button></div>` : ""}`;

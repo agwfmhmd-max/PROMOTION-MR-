@@ -26,6 +26,8 @@ type Body = {
   action?: unknown;
   password?: unknown;
   request_id?: unknown;
+  new_email?: unknown;
+  revoke_password?: unknown;
   email?: unknown;
   registration_number?: unknown;
   promotion_id?: unknown;
@@ -186,7 +188,14 @@ async function platformAdminSubscriptions(serviceKey: string): Promise<PushSub[]
   return [...byEndpoint.values()];
 }
 
-const PASSWORD_ACTIONS = new Set(["request", "status", "complete", "notify_decision"]);
+const PASSWORD_ACTIONS = new Set([
+  "request",
+  "status",
+  "complete",
+  "notify_decision",
+  "admin_change_email",
+  "email_code_done",
+]);
 
 async function handlePasswordAction(
   request: Request,
@@ -258,6 +267,81 @@ async function handlePasswordAction(
           : "تواصل مع الإدارة لمعرفة التفاصيل.",
     }));
     return noStore({ ok: true, ...result });
+  }
+
+  /* ===== بعد نجاح رمز البريد: يُعتبر البريد الجديد موثَّقاً ===== */
+  if (action === "email_code_done") {
+    const auth = await authenticateCaller(request);
+    if ("error" in auth) return auth.error;
+    await callRpc<null>(serviceKey, "svc_mark_graduate_email_change_verified", {
+      _user_id: auth.caller.userId,
+    });
+    return noStore({ ok: true });
+  }
+
+  /* ===== المشرف الرئيسي يغيّر بريد خريج دون المساس ببقية بياناته (يبقى user_id نفسه) ===== */
+  if (action === "admin_change_email") {
+    const auth = await authenticateCaller(request);
+    if ("error" in auth) return auth.error;
+    if (!isPlatformAdmin(auth.caller)) return noStore({ error: "FORBIDDEN" }, 403);
+    const newEmail = String(body.new_email ?? "")
+      .trim()
+      .toLowerCase();
+    if (!UUID_RE.test(promotionId) || !registration || !EMAIL_RE.test(newEmail))
+      return noStore({ error: "أدخل رقم التسجيل والبريد الجديد بشكل صحيح." }, 400);
+    const prepared = await callRpc<{
+      ok?: boolean;
+      error?: string;
+      account_id?: string;
+      user_id?: string;
+      old_email?: string;
+      full_name?: string | null;
+    }>(serviceKey, "svc_prepare_graduate_email_change", {
+      _promotion_id: promotionId,
+      _registration: registration,
+      _new_email: newEmail,
+    });
+    if (!prepared.ok || !prepared.data) return noStore({ error: "الخدمة غير متاحة مؤقتًا." }, 503);
+    const info = prepared.data;
+    if (!info.ok || !info.user_id || !info.account_id) {
+      const messages: Record<string, string> = {
+        INVALID_EMAIL: "صيغة البريد الجديد غير صحيحة.",
+        ACCOUNT_NOT_FOUND: "لا يوجد حساب خريج بهذا الرقم في هذه الدفعة.",
+        SAME_EMAIL: "هذا هو البريد الحالي للحساب.",
+        EMAIL_ALREADY_USED: "هذا البريد مستخدم في حساب آخر.",
+      };
+      return noStore({ error: messages[info.error ?? ""] ?? "تعذر تغيير البريد." }, 400);
+    }
+    const revoke = body.revoke_password !== false;
+    const patch: Record<string, unknown> = { email: newEmail, email_confirm: true };
+    if (revoke) patch.password = `${crypto.randomUUID()}${crypto.randomUUID()}`;
+    const updated = await fetch(
+      `${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(info.user_id)}`,
+      {
+        method: "PUT",
+        headers: svcHeaders(serviceKey),
+        body: JSON.stringify(patch),
+        cache: "no-store",
+      },
+    ).catch(() => null);
+    if (!updated || !updated.ok)
+      return noStore({ error: "تعذر تحديث البريد في نظام الحسابات." }, 502);
+    await callRpc<null>(serviceKey, "svc_finish_graduate_email_change", {
+      _promotion_id: promotionId,
+      _account_id: info.account_id,
+      _user_id: info.user_id,
+      _old_email: info.old_email ?? "",
+      _new_email: newEmail,
+      _actor: auth.caller.userId,
+      _revoked: revoke,
+    });
+    return noStore({
+      ok: true,
+      full_name: info.full_name ?? null,
+      old_email: info.old_email ?? null,
+      new_email: newEmail,
+      password_revoked: revoke,
+    });
   }
 
   if (
