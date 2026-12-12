@@ -133,11 +133,7 @@
       T("الدفعة", "Promotion"),
       [pname, pn !== "" ? T("الدفعة رقم ", "Promotion n° ") + pn : ""].filter(Boolean).join(" — "),
     ]);
-    rows.push([
-      "📍",
-      T("مكان الحفل", "Lieu"),
-      pick(c, "venue") || T("لم يُحدَّد بعد", "Non défini"),
-    ]);
+    rows.push(["📍", T("مكان الحفل", "Lieu"), pick(c, "venue") || T("لم يُحدَّد بعد", "Non défini")]);
     rows.push(["📅", T("تاريخ الحفل", "Date"), fmtDate(c.event_date)]);
     if (c.beneficiary_name !== undefined)
       rows.push([
@@ -1710,14 +1706,14 @@
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
         });
-      var r = await db.rpc("save_push_subscription", {
+      /* مزامنة صامتة: تحدّث اشتراكاً موجوداً لهذه الدفعة فقط ولا تُنشئ اشتراكاً جديداً (منعاً لتسرب إشعارات دفعة إلى جهاز دفعة أخرى). */
+      var r = await db.rpc("refresh_push_subscription", {
         p_endpoint: sub.endpoint,
         p_p256dh: subKey(sub, "p256dh"),
         p_auth: subKey(sub, "auth"),
         p_device_id: notifDeviceId(),
         p_user_agent: navigator.userAgent.slice(0, 300),
         p_lang: state.lang,
-        p_promo: TENANT.id,
       });
       if (r.error) console.warn("[Push] sync failed", r.error.message);
     } catch (e) {

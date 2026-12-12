@@ -248,17 +248,7 @@
 
   /* تعديلات اختيارية (كل واحد مستقل): إزالة تأكيد كلمة المرور من نافذة الاستعادة */
   var OPTIONAL = [
-    [
-      '<label>تأكيد كلمة المرور<input id="graduateConfirmPassword" class="input" type="password" autocomplete="new-password" minlength="8" required></label>',
-      "",
-    ],
-    [
-      "const password=root.querySelector('#graduateNewPassword').value,confirm=root.querySelector('#graduateConfirmPassword').value;",
-      "const password=root.querySelector('#graduateNewPassword').value;",
-    ],
-    ["if(password!==confirm)return notify(bridge,'تأكيد كلمة المرور غير مطابق.','err');", ""],
-    ["أدخل كلمة المرور الجديدة ثم أكدها؛", "أدخل كلمة المرور الجديدة؛"],
-    ["وبعد فتحه ستضع كلمة مرور جديدة وتؤكدها.", "وبعد فتحه ستضع كلمة مرور جديدة."],
+    /* أُزيلت تعديلات حذف حقل «تأكيد كلمة المرور»: كانت تُطبَّق جزئياً فتحذف الحقل من النافذة وتُبقي الكود الذي يقرؤه فينهار حفظ كلمة المرور. */
     /* المالية: إشعار Push لمسؤول المالية عند إرسال الخريج طلب اشتراك جديد */
     [
       "  async function sendGraduateStatusPush(bridge, requestId) {",

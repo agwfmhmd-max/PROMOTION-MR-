@@ -759,49 +759,289 @@
     toggle();
   }
   function passwordResetRequestModal(bridge, registration = "") {
+    const fr = isFrench(bridge);
+    const L = (ar, f) => (fr ? f : ar);
     const root = modal(
       bridge,
-      `<div class="modal-head"><h3>استعادة كلمة المرور</h3><button class="icon-btn" data-close aria-label="إغلاق">×</button></div><div class="modal-body"><p class="graduate-muted">تتطلب هذه العملية تفعيلًا مسبقًا من المشرف الرئيسي. أدخل رقم التسجيل والبريد الإلكتروني المسجل؛ إذا تطابقت البيانات فسيصلك رابط تحقق، وبعد فتحه ستضع كلمة مرور جديدة وتؤكدها. لن تُحذف معلومات حسابك.</p><label>رقم التسجيل<input id="graduateResetRegistration" class="input" dir="ltr" maxlength="40" value="${esc(registration)}" required></label><label>البريد الإلكتروني المسجل<input id="graduateResetEmail" class="input" type="email" autocomplete="email" required></label><input id="graduateResetWebsite" type="text" autocomplete="off" tabindex="-1" aria-hidden="true" style="position:absolute;inset-inline-start:-10000px" value=""><div class="graduate-actions"><button id="graduateResetRequestSubmit" class="btn btn-primary">إرسال رابط الاستعادة</button><button class="btn btn-ghost" data-close>إلغاء</button></div></div>`,
+      `<div class="modal-head"><h3>${L("استعادة كلمة المرور", "Réinitialiser le mot de passe")}</h3><button class="icon-btn" data-close aria-label="${L("إغلاق", "Fermer")}">×</button></div><div class="modal-body" id="graduateResetBody"></div>`,
     );
+    const body = root.querySelector("#graduateResetBody");
+    let mode = "approval";
+    let ident = { registration_number: String(registration || "").toUpperCase(), email: "" };
+    let pollTimer = null;
+    let resendUntil = 0;
+    const close = () => {
+      if (pollTimer) clearInterval(pollTimer);
+      root.remove();
+    };
     root
       .querySelectorAll("[data-close]")
-      .forEach((button) => button.addEventListener("click", () => root.remove()));
-    root.querySelector("#graduateResetRequestSubmit").addEventListener("click", async () => {
-      const registration_number = root
-        .querySelector("#graduateResetRegistration")
-        .value.trim()
-        .toUpperCase();
-      const email = root.querySelector("#graduateResetEmail").value.trim();
-      if (!registration_number || !email)
-        return notify(bridge, "أدخل رقم التسجيل والبريد الإلكتروني.", "err");
-      const button = root.querySelector("#graduateResetRequestSubmit");
-      button.disabled = true;
-      button.textContent = "جارٍ التحقق…";
-      try {
-        const response = await fetch("/api/public/graduate-password-reset", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            promotion_id: bridge.tenant.id,
-            registration_number,
-            email,
-            website: root.querySelector("#graduateResetWebsite").value,
-          }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || "تعذر إرسال الطلب مؤقتًا.");
-        root.remove();
-        notify(
-          bridge,
-          payload.message || "إذا كانت البيانات صحيحة فسيصل رابط آمن إلى بريدك المسجل.",
-          "success",
+      .forEach((button) => button.addEventListener("click", close));
+    const api = async (action, extra = {}) => {
+      const response = await fetch("/api/public/graduate-password-reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action,
+          promotion_id: bridge.tenant.id,
+          registration_number: ident.registration_number,
+          email: ident.email,
+          ...extra,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(
+          payload.error ||
+            L("تعذر تنفيذ الطلب مؤقتًا.", "Impossible de traiter la demande pour le moment."),
         );
-      } catch (error) {
-        button.disabled = false;
-        button.textContent = "إرسال رابط الاستعادة";
-        notify(bridge, error.message || "تعذر إرسال الطلب مؤقتًا.", "err");
-      }
-    });
+      return payload;
+    };
+    const busy = (button, on, label) => {
+      button.disabled = on;
+      if (label) button.textContent = label;
+    };
+
+    function renderNewPassword(kind) {
+      if (pollTimer) clearInterval(pollTimer);
+      body.innerHTML = `<p class="graduate-muted">${L("تم التحقق. أدخل كلمة المرور الجديدة ثم أكدها؛ ستبقى جميع بيانات حسابك كما هي.", "Vérification réussie. Saisissez le nouveau mot de passe puis confirmez-le ; toutes les données de votre compte sont conservées.")}</p><label>${L("كلمة المرور الجديدة", "Nouveau mot de passe")}<input id="graduateResetNewPassword" class="input" type="password" autocomplete="new-password" minlength="8" required></label><label>${L("تأكيد كلمة المرور", "Confirmer le mot de passe")}<input id="graduateResetConfirmPassword" class="input" type="password" autocomplete="new-password" minlength="8" required></label><div class="graduate-actions"><button id="graduateResetSave" class="btn btn-primary">${L("حفظ كلمة المرور", "Enregistrer le mot de passe")}</button></div>`;
+      const save = body.querySelector("#graduateResetSave");
+      save.addEventListener("click", async () => {
+        const password = body.querySelector("#graduateResetNewPassword").value;
+        const confirm = body.querySelector("#graduateResetConfirmPassword").value;
+        if (password.length < 8)
+          return notify(
+            bridge,
+            L("استخدم كلمة مرور من 8 أحرف على الأقل.", "Utilisez au moins 8 caractères."),
+            "err",
+          );
+        if (password !== confirm)
+          return notify(
+            bridge,
+            L("تأكيد كلمة المرور غير مطابق.", "La confirmation ne correspond pas."),
+            "err",
+          );
+        const label = save.textContent;
+        busy(save, true, L("جارٍ الحفظ…", "Enregistrement…"));
+        try {
+          if (kind === "otp") {
+            const { error } = await bridge.db.auth.updateUser({ password });
+            if (error) throw error;
+            passwordRecoveryActive = false;
+            close();
+            notify(
+              bridge,
+              L("تم تحديث كلمة المرور بنجاح.", "Mot de passe mis à jour avec succès."),
+              "success",
+            );
+            openGraduateSpace(bridge);
+          } else {
+            const payload = await api("complete", { password });
+            close();
+            notify(
+              bridge,
+              payload.message ||
+                L(
+                  "تم تغيير كلمة المرور. سجّل الدخول الآن.",
+                  "Mot de passe modifié. Connectez-vous.",
+                ),
+              "success",
+            );
+            openGraduateSpace(bridge);
+          }
+        } catch (error) {
+          busy(save, false, label);
+          notify(
+            bridge,
+            error.message ||
+              L("تعذر حفظ كلمة المرور.", "Impossible d’enregistrer le mot de passe."),
+            "err",
+          );
+        }
+      });
+    }
+
+    function renderPending() {
+      body.innerHTML = `<p class="graduate-muted" id="graduateResetState">${L("تم إرسال طلبك إلى المشرف الرئيسي. بانتظار الموافقة… سيصلك إشعار فور اتخاذ القرار، ويمكنك إبقاء هذه النافذة مفتوحة أو العودة لاحقًا والضغط على «نسيت كلمة المرور» لمعرفة حالة الطلب.", "Votre demande a été envoyée à l’administrateur principal. En attente d’approbation… Vous serez notifié dès la décision ; gardez cette fenêtre ouverte ou revenez plus tard via « Mot de passe oublié » pour voir l’état.")}</p><div class="graduate-actions"><button id="graduateResetCheck" class="btn btn-primary">${L("تحقق من حالة الطلب", "Vérifier l’état")}</button><button class="btn btn-ghost" data-done>${L("إغلاق", "Fermer")}</button></div>`;
+      body.querySelector("[data-done]").addEventListener("click", close);
+      const check = async (manual) => {
+        if (!root.isConnected) return clearInterval(pollTimer);
+        try {
+          const result = await api("status");
+          if (result.status === "approved") return renderNewPassword("server");
+          if (result.status === "rejected") {
+            if (pollTimer) clearInterval(pollTimer);
+            body.querySelector("#graduateResetState").textContent =
+              `${L("رُفض طلبك", "Votre demande a été refusée")}${result.reason ? `: ${result.reason}` : ""}. ${L("تواصل مع الإدارة.", "Contactez l’administration.")}`;
+          } else if (result.status === "none") {
+            if (pollTimer) clearInterval(pollTimer);
+            body.querySelector("#graduateResetState").textContent = L(
+              "لا يوجد طلب نشط. أرسل طلبًا جديدًا.",
+              "Aucune demande active. Envoyez une nouvelle demande.",
+            );
+          } else if (manual)
+            notify(
+              bridge,
+              L("الطلب ما زال قيد المراجعة.", "La demande est toujours en cours d’examen."),
+              "info",
+            );
+        } catch (error) {
+          if (manual) notify(bridge, error.message, "err");
+        }
+      };
+      body.querySelector("#graduateResetCheck").addEventListener("click", () => check(true));
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => check(false), 6000);
+    }
+
+    function renderCode() {
+      body.innerHTML = `<p class="graduate-muted">${L("أرسلنا رمز تحقق إلى بريدك المسجل. أدخل الرمز لتعيين كلمة مرور جديدة فورًا.", "Un code de vérification a été envoyé à votre e-mail. Saisissez-le pour définir immédiatement un nouveau mot de passe.")}</p><label>${L("رمز التحقق", "Code de vérification")}<input id="graduateResetCode" class="input" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label><div class="graduate-actions"><button id="graduateResetVerify" class="btn btn-primary">${L("تحقق", "Vérifier")}</button><button id="graduateResetResend" class="btn btn-ghost">${L("إعادة إرسال الرمز", "Renvoyer le code")}</button></div>`;
+      const verify = body.querySelector("#graduateResetVerify");
+      const resend = body.querySelector("#graduateResetResend");
+      verify.addEventListener("click", async () => {
+        const token = body.querySelector("#graduateResetCode").value.replace(/\s+/g, "");
+        if (!/^\d{6,10}$/.test(token))
+          return notify(
+            bridge,
+            L("أدخل الرمز المكوّن من أرقام فقط.", "Saisissez le code (chiffres uniquement)."),
+            "err",
+          );
+        const label = verify.textContent;
+        busy(verify, true, L("جارٍ التحقق…", "Vérification…"));
+        passwordRecoveryActive = true;
+        const { error } = await bridge.db.auth.verifyOtp({
+          email: ident.email,
+          token,
+          type: "email",
+        });
+        if (error) {
+          passwordRecoveryActive = false;
+          busy(verify, false, label);
+          return notify(
+            bridge,
+            L("الرمز غير صحيح أو انتهت صلاحيته.", "Code incorrect ou expiré."),
+            "err",
+          );
+        }
+        renderNewPassword("otp");
+      });
+      resend.addEventListener("click", async () => {
+        if (Date.now() < resendUntil)
+          return notify(
+            bridge,
+            L("انتظر قليلًا قبل إعادة الإرسال.", "Patientez avant de renvoyer."),
+            "info",
+          );
+        resendUntil = Date.now() + 60000;
+        try {
+          await api("request");
+          notify(bridge, L("أُعيد إرسال الرمز.", "Code renvoyé."), "success");
+        } catch (error) {
+          notify(bridge, error.message, "err");
+        }
+      });
+    }
+
+    function renderForm() {
+      if (pollTimer) clearInterval(pollTimer);
+      const intro =
+        mode === "email_code"
+          ? L(
+              "أدخل رقم التسجيل والبريد الإلكتروني المسجل. سيصلك رمز تحقق على بريدك، وبإدخاله تعيّن كلمة مرور جديدة فورًا. لن تُحذف معلومات حسابك.",
+              "Saisissez votre numéro d’inscription et l’e-mail enregistré. Vous recevrez un code ; en le saisissant vous définissez immédiatement un nouveau mot de passe. Vos données sont conservées.",
+            )
+          : L(
+              "أدخل رقم التسجيل والبريد الإلكتروني المسجل. سيصل طلبك إلى المشرف الرئيسي، وعند موافقته يصلك إشعار ثم تعيّن كلمة مرور جديدة. لن تُحذف معلومات حسابك.",
+              "Saisissez votre numéro d’inscription et l’e-mail enregistré. Votre demande sera envoyée à l’administrateur principal ; après son accord vous serez notifié puis définirez un nouveau mot de passe. Vos données sont conservées.",
+            );
+      body.innerHTML = `<p class="graduate-muted">${intro}</p><label>${L("رقم التسجيل", "Numéro d’inscription")}<input id="graduateResetRegistration" class="input" dir="ltr" maxlength="40" value="${esc(ident.registration_number)}" required></label><label>${L("البريد الإلكتروني المسجل", "E-mail enregistré")}<input id="graduateResetEmail" class="input" type="email" autocomplete="email" value="${esc(ident.email)}" required></label><div class="graduate-actions"><button id="graduateResetRequestSubmit" class="btn btn-primary">${mode === "email_code" ? L("إرسال رمز التحقق", "Envoyer le code") : L("إرسال الطلب إلى المشرف الرئيسي", "Envoyer la demande")}</button>${mode === "email_code" ? "" : `<button id="graduateResetStatusBtn" class="btn btn-ghost">${L("حالة طلبي", "État de ma demande")}</button>`}<button class="btn btn-ghost" data-done>${L("إلغاء", "Annuler")}</button></div>`;
+      body.querySelector("[data-done]").addEventListener("click", close);
+      const read = () => {
+        ident = {
+          registration_number: body
+            .querySelector("#graduateResetRegistration")
+            .value.trim()
+            .toUpperCase(),
+          email: body.querySelector("#graduateResetEmail").value.trim(),
+        };
+        if (!ident.registration_number || !ident.email) {
+          notify(
+            bridge,
+            L(
+              "أدخل رقم التسجيل والبريد الإلكتروني.",
+              "Saisissez le numéro d’inscription et l’e-mail.",
+            ),
+            "err",
+          );
+          return false;
+        }
+        return true;
+      };
+      const submit = body.querySelector("#graduateResetRequestSubmit");
+      submit.addEventListener("click", async () => {
+        if (!read()) return;
+        const label = submit.textContent;
+        busy(submit, true, L("جارٍ الإرسال…", "Envoi…"));
+        try {
+          const result = await api("request");
+          if (result.mode === "email_code") {
+            resendUntil = Date.now() + 60000;
+            renderCode();
+          } else if (result.status === "approved") renderNewPassword("server");
+          else renderPending();
+        } catch (error) {
+          busy(submit, false, label);
+          notify(bridge, error.message, "err");
+        }
+      });
+      body.querySelector("#graduateResetStatusBtn")?.addEventListener("click", async (event) => {
+        if (!read()) return;
+        const button = event.currentTarget;
+        busy(button, true);
+        try {
+          const result = await api("status");
+          if (result.status === "approved") renderNewPassword("server");
+          else if (result.status === "pending") renderPending();
+          else if (result.status === "rejected")
+            notify(
+              bridge,
+              `${L("رُفض طلبك", "Votre demande a été refusée")}${result.reason ? `: ${result.reason}` : ""}`,
+              "err",
+            );
+          else
+            notify(
+              bridge,
+              L("لا يوجد طلب نشط بهذه البيانات.", "Aucune demande active pour ces données."),
+              "info",
+            );
+        } catch (error) {
+          notify(bridge, error.message, "err");
+        } finally {
+          busy(button, false);
+        }
+      });
+    }
+
+    renderForm();
+    bridge.db
+      .rpc("get_password_reset_mode")
+      .then(({ data }) => {
+        if (data === "email_code" || data === "approval") {
+          const changed = data !== mode;
+          mode = data;
+          if (changed && body.querySelector("#graduateResetRequestSubmit")) {
+            ident = {
+              registration_number: body
+                .querySelector("#graduateResetRegistration")
+                .value.trim()
+                .toUpperCase(),
+              email: body.querySelector("#graduateResetEmail").value.trim(),
+            };
+            renderForm();
+          }
+        }
+      })
+      .catch(() => {});
   }
   let passwordRecoveryActive = false;
   function passwordRecoveryModal(bridge) {
@@ -1413,6 +1653,7 @@
       }
       root.remove();
       notify(bridge, "تم إرسال طلب الاشتراك إلى مسؤول المالية.", "success");
+      postPromotionPush(bridge, { event: "submitted" }).catch(() => {});
       try {
         await renderSpace(bridge, parent, acc);
       } catch (_) {}
@@ -1997,6 +2238,9 @@
         });
         if (error) return notify(bridge, error.message, "err");
         notify(bridge, "تم نشر التقرير المالي لجميع الخريجين.", "success");
+        postPromotionPush(bridge, { event: "report_published", report_id: reportId }).catch(
+          () => {},
+        );
         root.remove();
         openGraduateAdmin(bridge);
       });
@@ -2245,6 +2489,24 @@
             : "البطاقة غير صالحة.";
     });
   }
+  /** إرسال Push مقيَّد بدفعة الموقع الحالية (الخادم يتحقق من الصلاحية ويحصر المستلمين في هذه الدفعة). */
+  async function postPromotionPush(bridge, extra) {
+    try {
+      const current = await session(bridge);
+      if (!current?.access_token) return null;
+      const response = await fetch("/api/public/push/graduate-status", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${current.access_token}`,
+        },
+        body: JSON.stringify({ promotion_id: bridge.tenant.id, ...extra }),
+      });
+      return await response.json().catch(() => ({}));
+    } catch (_) {
+      return null;
+    }
+  }
   async function sendGraduateStatusPush(bridge, requestId) {
     const current = await session(bridge);
     if (!current?.access_token) return { ok: false, sent: 0, error: "AUTH_REQUIRED" };
@@ -2299,8 +2561,7 @@
         `${outcome}؛ انتهى الاشتراك المسجل ولم يُسلّم Push. الإشعار محفوظ في مساحة الخريج.`,
         "info",
       );
-    else
-      notify(bridge, `${outcome} تعذّر تأكيد إرسال Push؛ الإشعار محفوظ في مساحة الخريج.`, "info");
+    else notify(bridge, `${outcome} تعذّر تأكيد إرسال Push؛ الإشعار محفوظ في مساحة الخريج.`, "info");
     root.remove();
     openGraduateAdmin(bridge);
   }

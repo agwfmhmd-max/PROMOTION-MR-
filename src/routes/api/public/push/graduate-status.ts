@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/iscae-config";
-import { authenticateCaller, json, serverEnv } from "@/lib/iscae-server";
+import { authenticateCaller, canManagePromotion, json, serverEnv } from "@/lib/iscae-server";
 import {
   assertVapidUsable,
   endpointLabel,
@@ -21,6 +21,7 @@ type Body = {
   event?: unknown;
   batch_id?: unknown;
   match_id?: unknown;
+  report_id?: unknown;
 };
 type ReviewedRequest = {
   id: string;
@@ -43,7 +44,9 @@ type UserRow = { user_id: string | null };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SUBMITTED_WINDOW_MS = 15 * 60_000;
+const REPORT_WINDOW_MS = 30 * 60_000;
 const recentSubmitted = new Map<string, number>();
+const recentReports = new Map<string, number>();
 
 function restHeaders(key: string, extra: Record<string, string> = {}) {
   return { apikey: key, Authorization: `Bearer ${key}`, ...extra };
@@ -204,6 +207,52 @@ async function subscriptionsForUsers(
   return selectRows<TargetSubscription>("push_subscriptions", query, headers);
 }
 
+/** أجهزة خريجي هذه الدفعة فقط: اشتراكات الدفعة نفسها المربوطة بحسابات خريجين تابعين لها. */
+async function subscriptionsForPromotionGraduates(
+  promotionId: string,
+  headers: Record<string, string>,
+): Promise<TargetSubscription[] | null> {
+  const graduateIds = new Set<string>();
+  for (let offset = 0; ; offset += 1000) {
+    const rows = await selectRows<UserRow>(
+      "graduate_accounts",
+      new URLSearchParams({
+        select: "user_id",
+        promotion_id: `eq.${promotionId}`,
+        order: "id.asc",
+        limit: "1000",
+        offset: String(offset),
+      }),
+      headers,
+    );
+    if (rows === null) return null;
+    rows.forEach((row) => row.user_id && graduateIds.add(row.user_id));
+    if (rows.length < 1000) break;
+  }
+  const byEndpoint = new Map<string, TargetSubscription>();
+  for (let offset = 0; ; offset += 1000) {
+    const rows = await selectRows<TargetSubscription>(
+      "push_subscriptions",
+      new URLSearchParams({
+        select: "id,user_id,endpoint,p256dh,auth,lang",
+        promotion_id: `eq.${promotionId}`,
+        is_active: "eq.true",
+        user_id: "not.is.null",
+        order: "id.asc",
+        limit: "1000",
+        offset: String(offset),
+      }),
+      headers,
+    );
+    if (rows === null) return null;
+    rows.forEach((row) => {
+      if (row.user_id && graduateIds.has(row.user_id)) byEndpoint.set(row.endpoint, row);
+    });
+    if (rows.length < 1000) break;
+  }
+  return [...byEndpoint.values()];
+}
+
 export const Route = createFileRoute("/api/public/push/graduate-status")({
   server: {
     handlers: {
@@ -221,19 +270,24 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
         const requestId = String(body.request_id ?? "").trim();
         const batchId = String(body.batch_id ?? "").trim();
         const matchId = String(body.match_id ?? "").trim();
+        const reportId = String(body.report_id ?? "").trim();
         const event =
           body.event === "submitted"
             ? "submitted"
             : body.event === "photos_ready"
               ? "photos_ready"
-              : "reviewed";
+              : body.event === "report_published"
+                ? "report_published"
+                : "reviewed";
         if (
           !UUID_RE.test(promotionId) ||
-          (event === "photos_ready"
-            ? !!batchId === !!matchId ||
-              (!!batchId && !UUID_RE.test(batchId)) ||
-              (!!matchId && !UUID_RE.test(matchId))
-            : (requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId))
+          (event === "report_published"
+            ? !UUID_RE.test(reportId)
+            : event === "photos_ready"
+              ? !!batchId === !!matchId ||
+                (!!batchId && !UUID_RE.test(batchId)) ||
+                (!!matchId && !UUID_RE.test(matchId))
+              : (requestId && !UUID_RE.test(requestId)) || (event === "reviewed" && !requestId))
         ) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
@@ -242,6 +296,75 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         if (!serviceKey) return json({ ok: false, error: "PUSH_SERVICE_UNAVAILABLE" }, 503);
         const headers = restHeaders(serviceKey);
+
+        /* ===== نشر تقرير مالي ← خريجو هذه الدفعة فقط ===== */
+        if (event === "report_published") {
+          if (!canManagePromotion(auth.caller, promotionId))
+            return json({ ok: false, error: "FORBIDDEN" }, 403);
+          const report = (
+            await selectRows<{
+              id: string;
+              title_ar: string | null;
+              title_fr: string | null;
+              published_at: string | null;
+            }>(
+              "promotion_financial_reports",
+              new URLSearchParams({
+                select: "id,title_ar,title_fr,published_at",
+                id: `eq.${reportId}`,
+                promotion_id: `eq.${promotionId}`,
+                status: "eq.published",
+                limit: "1",
+              }),
+              headers,
+            )
+          )?.[0];
+          if (
+            !report?.published_at ||
+            Date.now() - new Date(report.published_at).getTime() > REPORT_WINDOW_MS
+          )
+            return json({ ok: false, error: "PUBLISHED_REPORT_NOT_FOUND" }, 404);
+          const lastReport = recentReports.get(report.id);
+          if (lastReport && Date.now() - lastReport < REPORT_WINDOW_MS)
+            return json({
+              ok: true,
+              delivery: "duplicate",
+              delivered: false,
+              total: 0,
+              sent: 0,
+              failed: 0,
+              duplicate: true,
+            });
+          recentReports.set(report.id, Date.now());
+          if (recentReports.size > 200) recentReports.clear();
+          const subscriptions = await subscriptionsForPromotionGraduates(promotionId, headers);
+          if (subscriptions === null) {
+            recentReports.delete(report.id);
+            return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          }
+          const response = await deliver(
+            request,
+            promotionId,
+            subscriptions,
+            headers,
+            (_subscription, french) => ({
+              id: report.id,
+              title: french ? "Nouveau rapport financier publié" : "تم نشر تقرير مالي جديد",
+              body: french
+                ? `${report.title_fr || report.title_ar || "Rapport financier"} est disponible dans votre espace diplômé.`
+                : `نُشر تقرير جديد: ${report.title_ar || report.title_fr || "التقرير المالي"}. افتح مساحة الخريج للاطلاع عليه.`,
+              lang: french ? "fr" : "ar",
+              url: "/site/index.html?graduate=1",
+            }),
+            "financial-report-published",
+          );
+          const outcome = (await response
+            .clone()
+            .json()
+            .catch(() => ({}))) as { sent?: number };
+          if (Number(outcome.sent || 0) === 0) recentReports.delete(report.id);
+          return response;
+        }
 
         if (event === "photos_ready") {
           const targetsResponse = await fetch(

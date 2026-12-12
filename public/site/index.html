@@ -2232,6 +2232,70 @@ function openModal(html) {
 }
 function closeModals() { $("#modals").innerHTML = ""; }
 
+/* ---------- استعادة كلمة مرور الخريج: لوحة المشرف الرئيسي (اختيار الطريقة + قبول/رفض الطلبات) ---------- */
+let passwordResetWatch = null;
+function watchPasswordResetRequests() {
+  if (passwordResetWatch || !isPlatform()) return;
+  try {
+    passwordResetWatch = db.channel("pm-password-reset-requests")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "graduate_password_reset_requests" }, () => {
+        toast("وصل طلب جديد لإعادة تعيين كلمة مرور خريج. افتح «طلبات كلمة المرور» للبتّ فيه.", "info");
+        const open = $("#passwordResetAdminBody"); if (open) renderPasswordResetAdmin();
+      })
+      .subscribe();
+  } catch (error) { console.warn("[PasswordReset] realtime unavailable", error); }
+}
+async function renderPasswordResetAdmin() {
+  const body = $("#passwordResetAdminBody"); if (!body) return;
+  const [modeResult, listResult] = await Promise.all([
+    db.rpc("get_password_reset_mode"),
+    db.rpc("platform_list_graduate_password_reset_requests", { _status: null })
+  ]);
+  if (!$("#passwordResetAdminBody")) return;
+  const mode = modeResult.data === "email_code" ? "email_code" : "approval";
+  const rows = listResult.data || [];
+  const label = { pending: "قيد الانتظار", approved: "تمت الموافقة", rejected: "مرفوض", used: "استُخدم", expired: "منتهي" };
+  body.innerHTML = `
+    <section class="st-card" style="margin-bottom:12px">
+      <h4 style="font-weight:900;margin:0 0 6px">طريقة استعادة كلمة المرور (تُطبَّق على جميع الدفعات)</h4>
+      <label class="row" style="gap:8px;align-items:flex-start;cursor:pointer;margin:6px 0"><input type="radio" name="pwResetMode" value="approval" ${mode === "approval" ? "checked" : ""} style="margin-top:4px"><span><b>موافقة المشرف الرئيسي</b><br><small class="muted">يصلك إشعار بطلب الخريج؛ عند موافقتك يصله إشعار ويعيّن كلمة المرور.</small></span></label>
+      <label class="row" style="gap:8px;align-items:flex-start;cursor:pointer;margin:6px 0"><input type="radio" name="pwResetMode" value="email_code" ${mode === "email_code" ? "checked" : ""} style="margin-top:4px"><span><b>رمز تحقق على البريد</b><br><small class="muted">يصل الخريج رمز إلى إيميله، وعند إدخاله صحيحًا يعيّن كلمة المرور فورًا دون تدخلك.</small></span></label>
+      <button class="btn btn-primary btn-sm" id="pwResetModeSave" style="margin-top:8px">حفظ الطريقة</button>
+    </section>
+    <h4 style="font-weight:900;margin:8px 0">الطلبات ${listResult.error ? "" : `(${rows.filter(r => r.status === "pending").length} قيد الانتظار)`}</h4>
+    ${listResult.error ? `<div class="empty">${esc(listResult.error.message)}</div>` : !rows.length ? `<div class="empty">لا توجد طلبات.</div>` : `<div class="table-wrap"><table><thead><tr><th>الدفعة</th><th>الخريج</th><th>رقم التسجيل</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.promotion_number)}</td><td>${esc(r.full_name || "—")}<br><small class="muted" dir="ltr">${esc(r.email)}</small></td><td dir="ltr">${esc(r.registration_number)}</td><td>${esc(label[r.status] || r.status)}${r.rejection_reason ? `<br><small class="muted">${esc(r.rejection_reason)}</small>` : ""}</td><td>${esc(new Date(r.created_at).toLocaleString("fr-FR"))}</td><td>${r.status === "pending" ? `<div class="row" style="gap:6px"><button class="btn btn-primary btn-sm" data-pw-decide="approved" data-id="${esc(r.id)}">قبول</button><button class="btn btn-ghost btn-sm" data-pw-decide="rejected" data-id="${esc(r.id)}">رفض</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div>`}`;
+  const save = $("#pwResetModeSave");
+  if (save) save.onclick = async () => {
+    const value = (body.querySelector('input[name="pwResetMode"]:checked') || {}).value;
+    if (!value) return;
+    save.disabled = true;
+    const { error } = await db.rpc("platform_set_password_reset_mode", { _mode: value });
+    save.disabled = false;
+    if (error) return toast(error.message, "err");
+    toast(value === "email_code" ? "تم اعتماد طريقة رمز البريد لجميع الدفعات." : "تم اعتماد طريقة موافقة المشرف لجميع الدفعات.");
+  };
+  body.querySelectorAll("[data-pw-decide]").forEach(button => button.onclick = async () => {
+    const decision = button.dataset.pwDecide; let reason = null;
+    if (decision === "rejected") { reason = window.prompt("سبب الرفض (اختياري):", "") ; if (reason === null) return; }
+    body.querySelectorAll("[data-pw-decide]").forEach(b => { b.disabled = true; });
+    const { data, error } = await db.rpc("platform_decide_graduate_password_reset", { _request_id: button.dataset.id, _decision: decision, _reason: reason });
+    if (error) { toast(error.message.includes("REQUEST_ALREADY_DECIDED") ? "سبق البتّ في هذا الطلب." : error.message, "err"); return renderPasswordResetAdmin(); }
+    toast(decision === "approved" ? "تمت الموافقة وأُرسل إشعار للخريج." : "تم رفض الطلب وأُرسل إشعار للخريج.");
+    try {
+      const { data: sessionData } = await db.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token && data?.request_id) fetch("/api/public/graduate-password-reset", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "notify_decision", request_id: data.request_id }) }).catch(() => {});
+    } catch (_) {}
+    renderPasswordResetAdmin();
+  });
+}
+function openPasswordResetAdmin() {
+  if (!isPlatform()) return;
+  const m = openModal(`<div class="modal" style="max-width:820px;width:96vw"><div class="modal-head"><h3>طلبات استعادة كلمة المرور</h3></div><div class="modal-body" id="passwordResetAdminBody"><div class="empty">جارٍ التحميل…</div></div><div class="actions"><button type="button" class="btn btn-ghost" data-close>إغلاق</button></div></div>`);
+  m.querySelector("[data-close]").onclick = closeModals;
+  renderPasswordResetAdmin();
+}
+
 function confirmDialog(title, text) {
   return new Promise(resolve => {
     const m = openModal(`
@@ -2623,7 +2687,10 @@ function applyStartupPalette() {
 function applyPublicLaunchSnapshot(snapshot) {
   if (!snapshot || snapshot.schema !== 3 || snapshot.key !== publicLaunchKey() || snapshot.tenantId !== String(TENANT.id || "") || !Array.isArray(snapshot.specialties) || !snapshot.summary) return false;
   state.specialties = snapshot.specialties;
-  state.settings = { cat_a_limit: 100, cat_b_limit: 100, cat_c_limit: 150, cat_d_limit: Math.max(0, (Number(snapshot.summary.total) || 0) - 350), graduation_date: null, night_party_date: null, theme_preset: DEFAULT_PALETTE, ...(snapshot.settings || {}) };
+  const cachedSettings = { ...(snapshot.settings || {}) };
+  ["show_category_a", "show_category_b", "show_category_c", "show_category_d"].forEach(name => { delete cachedSettings[name]; });
+  state.categoryVisibilityPending = true;
+  state.settings = { cat_a_limit: 100, cat_b_limit: 100, cat_c_limit: 150, cat_d_limit: Math.max(0, (Number(snapshot.summary.total) || 0) - 350), graduation_date: null, night_party_date: null, theme_preset: DEFAULT_PALETTE, ...cachedSettings };
   state.publicSummary = snapshot.summary;
   state.publicCacheActive = true;
   if (snapshot.promo && snapshot.promo.id === TENANT.id) {
@@ -2687,7 +2754,7 @@ async function loadPublicData() {
       legacyId(db.from("settings").select("*")).maybeSingle(),
       loadPromotion()
     ]);
-    if (!settingsResult.error && settingsResult.data) state.settings = settingsResult.data;
+    if (!settingsResult.error && settingsResult.data) { state.settings = settingsResult.data; state.categoryVisibilityPending = false; }
     applyStartupPalette(); applyBranding(); state.publicLoaded = true;
     return;
   }
@@ -2701,7 +2768,7 @@ async function loadPublicData() {
         tenantOn() ? db.rpc("public_graduate_roster_stats", { _promotion_id: TENANT.id }) : Promise.resolve({ data: null, error: null })
       ]);
       if (!sp.error) state.specialties = sp.data || [];
-      if (!se.error && se.data) state.settings = { ...state.settings, ...Object.fromEntries(PUBLIC_STARTUP_SETTINGS.filter(name => Object.prototype.hasOwnProperty.call(se.data, name)).map(name => [name, se.data[name]])) };
+      if (!se.error && se.data) { state.settings = { ...state.settings, ...Object.fromEntries(PUBLIC_STARTUP_SETTINGS.filter(name => Object.prototype.hasOwnProperty.call(se.data, name)).map(name => [name, se.data[name]])) }; state.categoryVisibilityPending = false; }
       if (!summary.error && summary.data) state.publicSummary = summary.data;
       applyStartupPalette();
     } catch (error) { console.warn("[Startup cache] lightweight refresh failed", error); }
@@ -2729,7 +2796,7 @@ async function loadPublicData() {
     if ("requestIdleCallback" in window) requestIdleCallback(schedulePhotoSigning, { timeout: 2500 }); else setTimeout(schedulePhotoSigning, 1800);
   }
   if (se.error) console.error(se.error);
-  else state.settings = se.data || { cat_a_limit: 100, cat_b_limit: 100, cat_c_limit: 150, graduation_date: null, night_party_date: null, theme_preset: DEFAULT_PALETTE };
+  else { state.settings = se.data || { cat_a_limit: 100, cat_b_limit: 100, cat_c_limit: 150, graduation_date: null, night_party_date: null, theme_preset: DEFAULT_PALETTE }; state.categoryVisibilityPending = false; }
   if (!summary.error && summary.data) state.publicSummary = summary.data;
   applyStartupPalette();
   await Promise.all([
@@ -2884,6 +2951,13 @@ async function loadMe() {
   /* رئيس دفعة/تخصص تابع لدفعة أخرى لا يدخل لوحة هذه الدفعة (المشرف العام يدخل أي دفعة) */
   if (me && tenantOn() && !me.is_platform && me.promotion_id && me.promotion_id !== TENANT.id) { state.meMismatch = true; me = null; }
   state.me = me;
+  if (me && me.is_platform && typeof watchPasswordResetRequests === "function") {
+    watchPasswordResetRequests();
+    if (new URLSearchParams(location.search).get("reset-requests") === "1" && !state.resetRequestsOpened) {
+      state.resetRequestsOpened = true;
+      setTimeout(() => { try { openPasswordResetAdmin(); } catch (_) {} }, 1800);
+    }
+  }
 }
 
 /* ------------------------- 7. PUBLIC PAGE RENDER ------------------------- */
@@ -2921,9 +2995,12 @@ function displayTotalGraduates() {
 }
 /** Category counters are visible unless the super admin hides them. */
 function categoryStatsVisible() {
+  if (state.categoryVisibilityPending) return false;
   return (state.settings || {}).show_category_stats !== false;
 }
 function categoryVisible(category) {
+  /* الفئة لا تظهر إلا بعد تأكيد الإعدادات من الخادم؛ الكاش المحلي لا يقرّر الظهور أبداً (كان سبب ظهور فئات مخفية لمستخدمين آخرين). */
+  if (state.categoryVisibilityPending) return false;
   return (state.settings || {})[`show_category_${String(category || '').toLowerCase()}`] !== false;
 }
 
@@ -2933,13 +3010,14 @@ function renderStats() {
   const cats = { A: 0, B: 0, C: 0, D: 0 };
   let countBySpecialty;
   if (state.publicSummary) {
-    Object.assign(cats, state.publicSummary.categories || {});
+    Object.entries(state.publicSummary.categories || {}).forEach(([key, value]) => { if (value !== null && value !== undefined) cats[key] = value; });
     countBySpecialty = new Map(Object.entries(state.publicSummary.specialties || {}).map(([id, count]) => [id, Number(count) || 0]));
   } else {
     Object.assign(cats, assignedCategoryCounts(state.students, state.students.length));
     countBySpecialty = studentCountsBySpecialty();
   }
-  const unassigned = Math.max(0, total - (Number(cats.A) || 0) - (Number(cats.B) || 0) - (Number(cats.C) || 0) - (Number(cats.D) || 0));
+  const serverUnassigned = state.publicSummary && state.publicSummary.unassigned !== undefined && state.publicSummary.unassigned !== null ? Number(state.publicSummary.unassigned) : null;
+  const unassigned = serverUnassigned !== null && isFinite(serverUnassigned) ? Math.max(0, serverUnassigned) : Math.max(0, total - (Number(cats.A) || 0) - (Number(cats.B) || 0) - (Number(cats.C) || 0) - (Number(cats.D) || 0));
   const specialtyCounts = state.specialties.map(sp => displaySpecialtyCount(sp.id, countBySpecialty));
 
   $("#statsGrid").innerHTML = `
@@ -3485,19 +3563,16 @@ function renderOverview(panel) {
       <div class="mini"><b>${list.length}</b><small>${t("kpi_students_count")}</small></div>
       ${isSuper() && !singleSpecialtyOn() ? `<div class="mini"><b>${state.specialties.length}</b><small>${t("kpi_specialties_count")}</small></div>
       <div class="mini"><b>${state.admins.filter(a => a.role === "dept_admin").length}</b><small>${t("kpi_dept_admins_count")}</small></div>` : ""}
-      <div class="mini"><b>${cats.A}</b><small>${t("kpi_cat_prefix")}A</small></div>
-      <div class="mini"><b>${cats.B}</b><small>${t("kpi_cat_prefix")}B</small></div>
-      <div class="mini"><b>${cats.C}</b><small>${t("kpi_cat_prefix")}C</small></div>
-      <div class="mini"><b>${cats.D}</b><small>${t("kpi_cat_prefix")}D</small></div>
+      ${["A","B","C","D"].filter(categoryVisible).map(cat => `<div class="mini"><b>${cats[cat]}</b><small>${t("kpi_cat_prefix")}${cat}</small></div>`).join("")}
     </div>
     ${isSuper() && !singleSpecialtyOn() ? `
     <h3 style="font-weight:900;margin:18px 0 12px">${t("students_by_specialty_title")}</h3>
     <div class="table-wrap"><table>
-      <thead><tr><th>${t("th_specialty")}</th><th>${t("th_students_count")}</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead>
+      <thead><tr><th>${t("th_specialty")}</th><th>${t("th_students_count")}</th>${["A","B","C","D"].filter(categoryVisible).map(cat => `<th>${cat}</th>`).join("")}</tr></thead>
       <tbody>${state.specialties.map(sp => {
         const l = state.students.filter(s => s.specialty_id === sp.id);
         const c = { A: 0, B: 0, C: 0, D: 0 }; l.forEach(s => { const cat = categoryOf(paymentOrderOf(s)); if (cat) c[cat]++; });
-        return `<tr><td>${esc(state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name)}</td><td>${l.length}</td><td>${c.A}</td><td>${c.B}</td><td>${c.C}</td><td>${c.D}</td></tr>`;
+        return `<tr><td>${esc(state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name)}</td><td>${l.length}</td>${["A","B","C","D"].filter(categoryVisible).map(cat => `<td>${c[cat]}</td>`).join("")}</tr>`;
       }).join("") || `<tr><td colspan="6" class="empty">${t("no_data")}</td></tr>`}</tbody>
     </table></div>` : ""}
   `;
@@ -3546,7 +3621,7 @@ function renderStudents(panel) {
   panel.innerHTML = `
     <div class="panel-head">
       <h2>${t("students_title_count", { n: totalStudents })}</h2>
-      <div class="row" style="gap:8px;flex-wrap:wrap">${isPlatform() ? `<button class="btn btn-primary btn-sm" id="addStudent">${t("btn_add_student")}</button><button class="btn btn-ghost btn-sm" id="allowGraduatePasswordReset">تمكين استعادة كلمة المرور</button>` : ""}${isPlatform() ? '<button class="btn btn-ghost btn-sm" id="importGraduateRoster">رفع قائمة الخريجين</button><input id="graduateRosterFile" type="file" accept=".xlsx,.xls,.csv,.tsv,.pdf" hidden>' : ''}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${isPlatform() ? `<button class="btn btn-primary btn-sm" id="addStudent">${t("btn_add_student")}</button><button class="btn btn-ghost btn-sm" id="allowGraduatePasswordReset">تمكين استعادة كلمة المرور</button><button class="btn btn-ghost btn-sm" id="passwordResetAdmin">طلبات كلمة المرور وطريقة الاستعادة</button>` : ""}${isPlatform() ? '<button class="btn btn-ghost btn-sm" id="importGraduateRoster">رفع قائمة الخريجين</button><input id="graduateRosterFile" type="file" accept=".xlsx,.xls,.csv,.tsv,.pdf" hidden>' : ''}</div>
     </div>
     ${showPaymentStatus ? `<section aria-label="حالات الاشتراك" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0"><div class="stat-card"><strong>${paymentCounts.paid}</strong><span>${state.lang==='fr'?'Payé':'دفعوا الاشتراك'}</span></div><div class="stat-card"><strong>${paymentCounts.pending}</strong><span>${state.lang==='fr'?'En attente':'في انتظار التحقق'}</span></div><div class="stat-card"><strong>${paymentCounts.unpaid}</strong><span>${state.lang==='fr'?'Non payé':'لم يدفعوا'}</span></div></section>` : ''}
     <div class="toolbar">
@@ -3572,7 +3647,7 @@ function renderStudents(panel) {
           <td>${esc(certName(s) || "—")}</td>
           ${showPaymentStatus ? `<td><span style="display:inline-flex;align-items:center;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:800;${paymentColor(paymentByStudent[s.id])}">${esc(paymentLabel(paymentByStudent[s.id]))}</span></td>` : ""}
           <td>${esc(specName(s.specialty_id))}</td>
-          <td>${categoryOf(paymentOrderOf(s)) ? `<span class="tag tag-${categoryOf(paymentOrderOf(s))}">${categoryOf(paymentOrderOf(s))}</span>` : '<span class="muted">—</span>'}</td>
+          <td>${categoryOf(paymentOrderOf(s)) && categoryVisible(categoryOf(paymentOrderOf(s))) ? `<span class="tag tag-${categoryOf(paymentOrderOf(s))}">${categoryOf(paymentOrderOf(s))}</span>` : '<span class="muted">—</span>'}</td>
           <td>${pmDate.format(new Date(s.created_at))}</td>
           <td>
             <div class="row" style="gap:6px">
@@ -3591,6 +3666,7 @@ function renderStudents(panel) {
   if ($("#allStudents")) $("#allStudents").onclick = () => { state.studentsLimit = totalStudents; renderStudents(panel); };
 
   if (isPlatform() && $("#addStudent")) $("#addStudent").onclick = () => studentModal(null, specs);
+  if (isPlatform() && $("#passwordResetAdmin")) $("#passwordResetAdmin").onclick = openPasswordResetAdmin;
   if (isPlatform() && $("#allowGraduatePasswordReset")) $("#allowGraduatePasswordReset").onclick = () => {
     const m=openModal(`<div class="modal"><div class="modal-head"><h3>تمكين استعادة كلمة المرور</h3></div><div class="modal-body"><p class="muted">الدفعة المحددة: ${esc(state.promo?.name_ar || `الدفعة ${state.promo?.number ?? ''}`)}. لن تتغير بيانات الخريج؛ سيُرسل رابط استعادة آمن إلى بريده المسجل بعد إدخال رقم التسجيل والبريد المطابق.</p><label>رقم التسجيل<input id="resetGraduateRegistration" class="input" dir="ltr" maxlength="40" required></label><div class="actions"><button type="button" class="btn btn-primary" id="confirmGraduateResetPermission">تمكين الاستعادة</button><button type="button" class="btn btn-ghost" data-close>إلغاء</button></div></div></div>`);
     m.querySelector('[data-close]').onclick=closeModals;
@@ -3687,7 +3763,7 @@ function studentModal(student, specs) {
         ${platformCanEdit ? `<div class="grid-2"><div class="field"><label>${t("field_reg_number_required")}</label><input name="registration_number" required dir="ltr" placeholder="${esc(registrationExample())}" value="${esc(student?.registration_number || "")}" /></div><div class="field"><label>${t("field_phone_plain")}</label><input name="phone" dir="ltr" value="${esc(student?.phone || "")}" /></div></div>` : `<div class="field"><label>${t("field_reg_number_required")}</label><input value="${esc(student?.registration_number || "")}" dir="ltr" readonly aria-readonly="true" /></div>`}
         <div class="grid-2"><div class="field"><label>${t("field_sash_optional")}</label><input name="sash_name" maxlength="160" value="${esc(sashName(student))}" /></div><div class="field"><label>${t("field_certificate_optional")}</label><input name="certificate_name" maxlength="160" value="${esc(rawCertName(student))}" /></div></div>
         ${platformCanEdit ? `<div class="field"><label>${t("field_photo_optional")}</label><div class="photo-box"><div class="photo-thumb" id="stPhotoThumb">${photoUrl(student) ? `<img id="stPhotoImg" src="${esc(photoUrl(student))}" alt="" />` : `<span id="stPhotoEmpty">${t("photo_none")}</span>`}</div><div class="stack" style="gap:8px"><input type="file" id="stPhotoFile" accept="image/jpeg,image/jpg,image/png,image/webp" style="display:none"/><input type="hidden" name="photo_url" id="stPhotoUrl" value="${esc(photoUrl(student))}"/><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="stPhotoPick">${photoUrl(student) ? t("photo_replace") : t("photo_choose")}</button><button type="button" class="btn btn-danger btn-sm ${photoUrl(student) ? "" : "hidden"}" id="stPhotoDel">${t("photo_remove")}</button></div><small class="muted" style="font-size:11px">${t("photo_hint")}</small></div></div></div><div class="field"><label>${t("field_specialty_required")}</label>${state.promo.single_specialty_enabled && specs.length === 1 ? `<input type="hidden" name="specialty_id" value="${esc(specs[0].id)}"/><div class="st-card" style="padding:12px 14px">${esc(state.lang === 'fr' ? (specs[0].name_fr || specs[0].name) : specs[0].name)}</div>` : `<select name="specialty_id" required>${specs.map(s=>`<option value="${s.id}" ${student?.specialty_id===s.id?"selected":""}>${esc(state.lang==='fr'?(s.name_fr||s.name):s.name)}</option>`).join("")}</select>`}</div>` : `<p class="muted" style="font-size:12px">يمكنك تعديل الأسماء واسم شهادة التكريم واسم الوشاح فقط؛ رقم التسجيل للقراءة فقط.</p>`}
-        ${isEdit ? `<p class="muted" style="font-size:12px">${t("current_order_info", { order: paymentOrderOf(student) ?? "—", cat: paymentOrderOf(student) === null ? "—" : categoryOf(paymentOrderOf(student)) })}${isSuper() ? "" : t("cannot_edit_note")}</p>` : `<p class="muted" style="font-size:12px">${t("auto_order_note")}</p>`}
+        ${isEdit ? `<p class="muted" style="font-size:12px">${t("current_order_info", { order: paymentOrderOf(student) ?? "—", cat: paymentOrderOf(student) === null || !categoryVisible(categoryOf(paymentOrderOf(student))) ? "—" : categoryOf(paymentOrderOf(student)) })}${isSuper() ? "" : t("cannot_edit_note")}</p>` : `<p class="muted" style="font-size:12px">${t("auto_order_note")}</p>`}
         <button class="btn btn-primary btn-block" type="submit">${isEdit ? t("btn_save_changes") : t("btn_add_student_submit")}</button>
       </form>
       <div class="modal-foot"><button class="btn btn-ghost" data-close>${t("btn_cancel")}</button></div>
@@ -4190,6 +4266,7 @@ function renderSettings(panel) {
     }
     if (error) { toast(t("err_save_failed", { msg: error.message }), "err"); return; }
     state.settings = { ...(state.settings || {}), ...basePayload, ...(saveExtraSettings ? extraPayload : {}) };
+    state.categoryVisibilityPending = false;
     if (!saveExtraSettings) {
       delete state.settings.show_category_stats;
       delete state.settings.total_graduates_override;
@@ -6001,19 +6078,19 @@ async function initNotifications() {
     await loadVapidPublicKey();
     try {
       const sub = await currentPushSub();
-      notifState.on = !!sub && Notification.permission === "granted";
-      if (notifState.on) {
-      // \u062a\u062c\u062f\u064a\u062f \u0627\u0644\u0635\u0641 \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a (\u0625\u0646 \u062d\u064f\u062f\u0650\u0641 \u0623\u0648 \u062a\u063a\u064a\u0631 endpoint)
-      const { error } = await db.rpc("save_push_subscription", {
-        p_endpoint: sub.endpoint,
-        p_p256dh: subKey(sub, "p256dh"),
-        p_auth: subKey(sub, "auth"),
-        p_device_id: notifDeviceId(),
-        p_user_agent: navigator.userAgent.slice(0, 300),
-        p_lang: state.lang,
-        ...(tenantOn() ? { p_promo: TENANT.id } : {})
-      });
-      if (error) throw error;
+      notifState.on = false;
+      if (sub && Notification.permission === "granted") {
+        /* تجديد صامت لاشتراك موجود أصلاً في هذه الدفعة فقط؛ زيارة دفعة أخرى لا تشترك الجهاز فيها ولا تنقله إليها. */
+        const { data: registered, error } = await db.rpc("refresh_push_subscription", {
+          p_endpoint: sub.endpoint,
+          p_p256dh: subKey(sub, "p256dh"),
+          p_auth: subKey(sub, "auth"),
+          p_device_id: notifDeviceId(),
+          p_user_agent: navigator.userAgent.slice(0, 300),
+          p_lang: state.lang
+        });
+        if (error) throw error;
+        notifState.on = registered === true;
       }
     } catch (e) { console.warn("[Push] init", e); }
   }
@@ -7068,20 +7145,27 @@ db.auth.onAuthStateChange((event, session) => {
       try {
         const sub = await currentPushSub();
         if (!sub || !tenantOn()) return;
-        const { error } = await db.rpc("save_push_subscription", {
+        /* يربط الجهاز المشترك مسبقاً في هذه الدفعة بالحساب الذي سجّل دخوله؛ لا يشترك أي جهاز جديد تلقائياً. */
+        const { error } = await db.rpc("refresh_push_subscription", {
           p_endpoint: sub.endpoint,
           p_p256dh: subKey(sub, "p256dh"),
           p_auth: subKey(sub, "auth"),
           p_device_id: notifDeviceId(),
           p_user_agent: navigator.userAgent.slice(0, 300),
-          p_lang: state.lang,
-          p_promo: TENANT.id
+          p_lang: state.lang
         });
         if (error) console.warn("[Push] could not associate device with signed-in graduate", error.message);
       } catch (err) { console.warn("[Push] device association after sign-in", err); }
     }, 0);
   }
-  if (event === "SIGNED_OUT") { state.session = null; state.me = null; syncHeader(); }
+  if (event === "SIGNED_OUT") {
+    state.session = null; state.me = null; syncHeader();
+    /* عند الخروج يُفصل الجهاز عن الحساب السابق حتى لا تصله إشعارات خاصة بحساب لم يعد مسجلاً هنا. */
+    if (pushSupported()) setTimeout(async () => {
+      try { const sub = await currentPushSub(); if (sub) await db.rpc("release_push_subscription_user", { p_endpoint: sub.endpoint }); }
+      catch (err) { console.warn("[Push] release device after sign-out", err); }
+    }, 0);
+  }
 });
 </script>
 <script src="/site/vendor/face-api.js" defer></script>
