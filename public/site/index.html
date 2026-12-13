@@ -1388,8 +1388,19 @@ async function getTenantAccessToken() {
   if (tenantTokenInflight && tenantTokenInflight.key === key) return tenantTokenInflight.promise;
   const promise = (async () => {
     const headers = bearer ? { Authorization: `Bearer ${bearer}` } : {};
-    const response = await fetch(tenantTokenUrl(), { headers, credentials: "same-origin", cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
+    let response = await fetch(tenantTokenUrl(), { headers, credentials: "same-origin", cache: "no-store" });
+    let payload = await response.json().catch(() => ({}));
+    /* جلسة محفوظة لحساب لم يعد موجوداً (حُذف) أو منتهية: نخرج محلياً ونكمل كزائر بدل أن يتعطل الموقع كله. */
+    if (response.status === 401 && bearer) {
+      try { await db.auth.signOut({ scope: "local" }); } catch (_) {}
+      try { localStorage.removeItem("promo-" + tenantSelector() + "-auth"); } catch (_) {}
+      response = await fetch(tenantTokenUrl(), { credentials: "same-origin", cache: "no-store" });
+      payload = await response.json().catch(() => ({}));
+      if (response.ok && payload.token) {
+        tenantTokenCache = { key: `${selector || "host"}:`, token: payload.token, until: Number(payload.expires_at || 0) * 1000 };
+        return payload.token;
+      }
+    }
     if (!response.ok || !payload.token) {
       const error = new Error(payload.error || "تعذر التحقق من نطاق الدفعة.");
       error.status = response.status;
@@ -2088,7 +2099,8 @@ function applyPromoRow(row) {
     domain: row.domain || null, domain_status: row.domain_status || null, is_default: !!row.is_default,
     graduate_roster_uploaded: row.graduate_roster_uploaded === true,
     registration_mask: row.registration_mask || "I#####", night_event_enabled: row.night_event_enabled !== false,
-    public_listing: row.public_listing === true, single_specialty_enabled: row.single_specialty_enabled === true, graduate_editing_locked: row.graduate_editing_locked === true };
+    public_listing: row.public_listing === true, single_specialty_enabled: row.single_specialty_enabled === true, graduate_editing_locked: row.graduate_editing_locked === true,
+    head_can_manage_specialties: row.head_can_manage_specialties === true };
   state.promoReady = true;
 }
 async function withPromoInstitution(row) {
@@ -2273,6 +2285,13 @@ async function renderPasswordResetAdmin() {
       <label class="row" style="gap:8px;cursor:pointer;margin:6px 0"><input type="checkbox" id="pwChgRevoke" checked><span>إلغاء كلمة المرور الحالية (موصى به لأن الهاتف والبريد القديم مفقودان)</span></label>
       <button class="btn btn-primary btn-sm" id="pwChgSave">تغيير البريد</button>
     </section>
+    <section class="st-card" style="margin-bottom:12px">
+      <h4 style="font-weight:900;margin:0 0 6px;color:var(--danger,#b91c1c)">حذف حساب خريج</h4>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">يُحذف حساب الدخول نهائياً مع بيانات الخريج المرتبطة به (طلبات الاشتراك، الإشعارات، بصمة الوجه). لا يُحذف سجله في قائمة الدفعة، فيستطيع إنشاء حساب جديد إن لزم. لا يمكن التراجع.</p>
+      <label>الدفعة<select id="pwDelPromo" class="input">${(state.pwChgPromos || []).map(p => `<option value="${esc(p.id)}" ${p.id === TENANT.id ? "selected" : ""}>${esc(p.number)} — ${esc(p.name_ar || p.slug || "")}</option>`).join("")}</select></label>
+      <label>رقم تسجيل الخريج<input id="pwDelReg" class="input" dir="ltr" maxlength="40"></label>
+      <button class="btn btn-danger btn-sm" id="pwDelSave">حذف الحساب نهائياً</button>
+    </section>
     <h4 style="font-weight:900;margin:8px 0">الطلبات ${listResult.error ? "" : `(${rows.filter(r => r.status === "pending").length} قيد الانتظار)`}</h4>
     ${listResult.error ? `<div class="empty">${esc(listResult.error.message)}</div>` : !rows.length ? `<div class="empty">لا توجد طلبات.</div>` : `<div class="table-wrap"><table><thead><tr><th>الدفعة</th><th>الخريج</th><th>رقم التسجيل</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.promotion_number)}</td><td>${esc(r.full_name || "—")}<br><small class="muted" dir="ltr">${esc(r.email)}</small></td><td dir="ltr">${esc(r.registration_number)}</td><td>${esc(label[r.status] || r.status)}${r.rejection_reason ? `<br><small class="muted">${esc(r.rejection_reason)}</small>` : ""}</td><td>${esc(new Date(r.created_at).toLocaleString("fr-FR"))}</td><td>${r.status === "pending" ? `<div class="row" style="gap:6px"><button class="btn btn-primary btn-sm" data-pw-decide="approved" data-id="${esc(r.id)}">قبول</button><button class="btn btn-ghost btn-sm" data-pw-decide="rejected" data-id="${esc(r.id)}">رفض</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div>`}`;
   const chg = $("#pwChgSave");
@@ -2293,6 +2312,24 @@ async function renderPasswordResetAdmin() {
       $("#pwChgReg").value = ""; $("#pwChgEmail").value = "";
     } catch (error) { toast(error.message, "err"); }
     chg.disabled = false;
+  };
+  const del = $("#pwDelSave");
+  if (del) del.onclick = async () => {
+    const promotion_id = ($("#pwDelPromo") || {}).value || TENANT.id;
+    const registration_number = $("#pwDelReg").value.trim();
+    if (!registration_number) return toast("أدخل رقم تسجيل الخريج.", "err");
+    if (!window.confirm(`حذف حساب الخريج صاحب الرقم ${registration_number} نهائياً؟ لا يمكن التراجع.`)) return;
+    del.disabled = true;
+    try {
+      const { data: sessionData } = await db.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const response = await fetch("/api/public/graduate-password-reset", { method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: "admin_delete_account", promotion_id, registration_number, confirm: true }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "تعذر حذف الحساب.");
+      toast(`حُذف حساب ${result.full_name || registration_number}${result.email ? ` (${result.email})` : ""}.`);
+      $("#pwDelReg").value = "";
+    } catch (error) { toast(error.message, "err"); }
+    del.disabled = false;
   };
   const save = $("#pwResetModeSave");
   if (save) save.onclick = async () => {
@@ -2558,7 +2595,7 @@ function applyBranding() {
     const platformName = $("#brandInstitutionName"); if (platformName) platformName.textContent = "PROMO MR";
     const platformLabel = $("#brandPromoLabel"); if (platformLabel) platformLabel.textContent = t("platform_dashboard_label");
     const platformLogo = $("#brandLogoImg");
-    if (platformLogo) { platformLogo.src = "https://promo-mr.vercel.app/promo-mr-logo.webp"; platformLogo.alt = "PROMO MR"; }
+    if (platformLogo) { platformLogo.src = "https://promomr.com/promo-mr-logo.webp"; platformLogo.alt = "PROMO MR"; }
   }
 }
 
@@ -3054,7 +3091,7 @@ function renderStats() {
     ${statCard("c-violet", total, t("stat_graduate"), iconUsers)}
     ${statCard("c-emerald", specs, t("stat_specialty"), iconBook)}
     ${categoryStatsVisible() ? `
-      ${["A","B","C","D"].filter(categoryVisible).map((cat, i) => statCard(["c-indigo","c-emerald","c-amber","c-violet"][i], cats[cat], `${t("kpi_cat_prefix")}${cat}`, iconStar)).join("")}
+      ${["A","B","C","D"].filter(categoryVisible).map((cat) => statCard({ A: "c-indigo", B: "c-emerald", C: "c-amber", D: "c-violet" }[cat], cats[cat], `${t("kpi_cat_prefix")}${cat}`, iconStar)).join("")}
       ${unassigned ? statCard("c-neutral", unassigned, t("stat_unassigned"), iconUsers) : ""}` : ""}
   `;
 
@@ -3374,7 +3411,7 @@ function showPlatformAdminGate() {
   platformAdminGate.id = "platformAdminGate";
   platformAdminGate.setAttribute("role", "status");
   platformAdminGate.style.cssText = "position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#101c36;color:#f8f6ef;text-align:center;padding:24px";
-  platformAdminGate.innerHTML = `<div style="display:grid;justify-items:center;gap:14px"><img src="https://promo-mr.vercel.app/promo-mr-logo.webp" width="82" height="82" alt="PROMO MR" style="border-radius:16px;object-fit:cover"><strong style="font-size:23px;letter-spacing:.04em">PROMO MR</strong><span>${esc(t("platform_login_loading"))}</span></div>`;
+  platformAdminGate.innerHTML = `<div style="display:grid;justify-items:center;gap:14px"><img src="https://promomr.com/promo-mr-logo.webp" width="82" height="82" alt="PROMO MR" style="border-radius:16px;object-fit:cover"><strong style="font-size:23px;letter-spacing:.04em">PROMO MR</strong><span>${esc(t("platform_login_loading"))}</span></div>`;
   document.body.appendChild(platformAdminGate);
 }
 function hidePlatformAdminGate() {
@@ -3390,7 +3427,7 @@ function loginModal({ platformOnly = false } = {}) {
   const m = openModal(`
     <div class="modal" style="max-width:440px">
       <div class="modal-head">
-        ${requirePlatformAdmin ? `<img src="https://promo-mr.vercel.app/promo-mr-logo.webp" alt="PROMO MR" width="38" height="38" style="border-radius:9px;object-fit:cover;flex:0 0 auto">` : promoLoginLogoHTML()}
+        ${requirePlatformAdmin ? `<img src="https://promomr.com/promo-mr-logo.webp" alt="PROMO MR" width="38" height="38" style="border-radius:9px;object-fit:cover;flex:0 0 auto">` : promoLoginLogoHTML()}
         <h3>${t(requirePlatformAdmin ? "platform_login_title" : "login_modal_title")}</h3>
       </div>
       <form class="modal-body" id="loginForm">
@@ -3406,7 +3443,7 @@ function loginModal({ platformOnly = false } = {}) {
     if (requirePlatformAdmin && platformEntryMode && !state.me) {
       hidePlatformAdminGate();
       clearPlatformEntryMode();
-      location.replace("https://promo-mr.vercel.app/");
+      location.replace("https://promomr.com/");
     }
   };
   m.querySelector("[data-close]").onclick = closePlatformLogin;
@@ -3955,13 +3992,16 @@ async function moveStudent(id, dir) {
 
 /* ------------------------- 14. SPECIALTIES ------------------------- */
 function renderSpecialties(panel) {
+  /* المشرف الرئيسي: كل شيء. رئيس الدفعة: لا حذف أبداً، ولا إضافة/تعديل إلا بإذن المشرف الرئيسي لهذه الدفعة. */
+  const canManageSpecs = isPlatform() || (isSuper() && state.promo?.head_can_manage_specialties === true);
+  const canDeleteSpecs = isPlatform();
   panel.innerHTML = `
     <div class="panel-head">
       <h2>${t("specialties_title_count", { n: state.specialties.length })}</h2>
-      <button class="btn btn-primary btn-sm" id="addSpec">${t("btn_add_specialty")}</button>
+      ${canManageSpecs ? `<button class="btn btn-primary btn-sm" id="addSpec">${t("btn_add_specialty")}</button>` : ""}
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>${t("th_name")}</th><th>${t("th_code")}</th><th>${t("th_students_count")}</th><th>${t("th_dept_head")}</th><th>${t("th_actions")}</th></tr></thead>
+      <thead><tr><th>${t("th_name")}</th><th>${t("th_code")}</th><th>${t("th_students_count")}</th><th>${t("th_dept_head")}</th>${canManageSpecs || canDeleteSpecs ? `<th>${t("th_actions")}</th>` : ""}</tr></thead>
       <tbody>${state.specialties.length ? state.specialties.map(sp => {
         const heads = state.admins.filter(a => a.specialty_id === sp.id && a.role === "dept_admin");
         return `<tr>
@@ -3969,15 +4009,15 @@ function renderSpecialties(panel) {
           <td>${esc(sp.code || "—")}</td>
           <td>${state.students.filter(s => s.specialty_id === sp.id).length}</td>
           <td>${heads.length ? heads.map(h => esc(h.full_name)).join(" · ") : "—"}</td>
-          <td><div class="row" style="gap:6px">
-            <button class="btn btn-ghost btn-sm" data-edit="${sp.id}">${t("btn_edit")}</button>
-            <button class="btn btn-danger btn-sm" data-del="${sp.id}">${t("btn_delete")}</button>
-          </div></td>
+          ${canManageSpecs || canDeleteSpecs ? `<td><div class="row" style="gap:6px">
+            ${canManageSpecs ? `<button class="btn btn-ghost btn-sm" data-edit="${sp.id}">${t("btn_edit")}</button>` : ""}
+            ${canDeleteSpecs ? `<button class="btn btn-danger btn-sm" data-del="${sp.id}">${t("btn_delete")}</button>` : ""}
+          </div></td>` : ""}
         </tr>`;
       }).join("") : `<tr><td colspan="5" class="empty">${t("no_specialties")}</td></tr>`}</tbody>
     </table></div>`;
 
-  $("#addSpec").onclick = () => specModal(null);
+  if ($("#addSpec")) $("#addSpec").onclick = () => specModal(null);
   $$("[data-edit]").forEach(b => b.onclick = () => specModal(state.specialties.find(s => s.id === b.dataset.edit)));
   $$("[data-del]").forEach(b => b.onclick = () => deleteSpec(b.dataset.del));
 }
@@ -4170,12 +4210,14 @@ function renderSettings(panel) {
     <div class="panel-head"><h2>${t("settings_title")}</h2></div>
     ${phoneControlHTML()}
     ${promoAdminHTML()}
+    ${isPlatform() ? `
     <section class="theme-settings" id="themeSettings">
       <div class="theme-settings-head"><div><h3>${t("theme_title")}</h3><p>${t("theme_note")}</p></div><span class="tag tag-A">${esc(currentPalette())}</span></div>
       <div class="theme-grid">${Object.keys(THEME_PALETTES).map(k => palettePreviewHTML(k, k === currentPalette())).join("")}</div>
       <div class="theme-preview-wrap"><div id="themeLivePreview">${themePreviewHTML(currentPalette())}</div><div class="theme-db-note"><p class="muted" style="font-size:12px;line-height:1.7">${t("theme_db_note")}</p><button type="button" class="btn btn-primary btn-sm" id="applyThemePalette">${t("theme_apply")}</button></div></div>
       <div class="custom-theme-box" id="customThemeBox"><div><h4>${t("theme_custom_title")}</h4><p>${t("theme_custom_note")}</p></div><div class="custom-theme-controls"><input id="themeCustomColorPicker" type="color" value="${activeCustomColor()}" aria-label="${t("theme_custom_title")}" /><input id="themeCustomColorHex" class="custom-color-hex" value="${activeCustomColor()}" maxlength="7" inputmode="text" aria-label="HEX" /><button type="button" class="btn btn-ghost btn-sm" id="previewThemeCustomColor">${t("theme_custom_preview")}</button><button type="button" class="btn btn-primary btn-sm" id="applyThemeCustomColor">${t("theme_custom_apply")}</button></div></div>
     </section>
+    ` : ""}
     <form id="setForm" class="stack" style="max-width:720px">
       <div class="grid-2">
         <div class="field"><label>${t("field_platform_name")}</label><input name="platform_name" value="${esc(s.platform_name || (promoInstitutionShort() + " " + promoNumberLabel("fr")))}" /></div>
@@ -4232,8 +4274,8 @@ function renderSettings(panel) {
     themeColorPicker.oninput = e => { themeColorHex.value = e.target.value.toUpperCase(); };
     themeColorHex.oninput = e => { const hex = normalizeHex(e.target.value); if (hex) themeColorPicker.value = hex; };
   }
-  $("#previewThemeCustomColor").onclick = () => { const hex = readCustomColor(); if (!hex) { toast(t("theme_custom_invalid"), "err"); return; } pendingCustomColor = hex; pendingPalette = "custom"; applyCustomPalette(hex); refreshThemeChooser(); };
-  $("#applyThemeCustomColor").onclick = async () => {
+  if ($("#previewThemeCustomColor")) $("#previewThemeCustomColor").onclick = () => { const hex = readCustomColor(); if (!hex) { toast(t("theme_custom_invalid"), "err"); return; } pendingCustomColor = hex; pendingPalette = "custom"; applyCustomPalette(hex); refreshThemeChooser(); };
+  if ($("#applyThemeCustomColor")) $("#applyThemeCustomColor").onclick = async () => {
     const hex = readCustomColor(); if (!hex) { toast(t("theme_custom_invalid"), "err"); return; }
     pendingCustomColor = hex; pendingPalette = "custom"; applyCustomPalette(hex);
     const payload = { ...(tenantOn() ? {} : { id: 1 }), theme_preset: "custom", theme_custom_color: hex };
@@ -4242,8 +4284,8 @@ function renderSettings(panel) {
     state.settings = { ...(state.settings || {}), theme_preset: "custom", theme_custom_color: hex };
     applyCustomPalette(hex, true); toast(t("theme_custom_applied"));
   };
-  $$("[data-theme-choice]", $("#themeSettings")).forEach(b => b.onclick = () => { pendingPalette = applyPalette(b.dataset.themeChoice); refreshThemeChooser(); });
-  $("#applyThemePalette").onclick = async () => {
+  if ($("#themeSettings")) $$("[data-theme-choice]", $("#themeSettings")).forEach(b => b.onclick = () => { pendingPalette = applyPalette(b.dataset.themeChoice); refreshThemeChooser(); });
+  if ($("#applyThemePalette")) $("#applyThemePalette").onclick = async () => {
     const payload = { ...(tenantOn() ? {} : { id: 1 }), theme_preset: pendingPalette, ...(pendingPalette === "custom" ? { theme_custom_color: pendingCustomColor } : {}) };
     const result = await db.from("settings").upsert(payload, { onConflict: tenantOn() ? "promotion_id" : "id" });
     if (result.error) { toast(t("err_save_failed", { msg: result.error.message }), "err"); return; }
@@ -6434,7 +6476,7 @@ Object.assign(I18N, {
   promos_close:{ar:"إغلاق",fr:"Fermer"}
 });
 
-const PROMOTION_PLATFORM_ORIGIN = "https://promo-mr.vercel.app";
+const PROMOTION_PLATFORM_ORIGIN = "https://promomr.com";
 const promoSlugOf = p => String(p.slug || `iscae-promo-${p.number}`).toLowerCase();
 const promoHostOf = p => String(p.domain || promoSlugOf(p)).toLowerCase();
 function promotionPlatformOrigin() {
@@ -6575,6 +6617,7 @@ async function renderPromosTab(panel) {
           <button class="btn btn-ghost btn-sm" data-nightevent="${p.id}">${t("promos_night_button")}</button>
           <button class="btn btn-ghost btn-sm" data-publiclisting="${p.id}">${t("promos_public_toggle")}</button>
           <button class="btn btn-ghost btn-sm" data-single-specialty="${p.id}">${t("promos_single_toggle")}</button>
+          <button class="btn btn-ghost btn-sm" data-head-specs="${p.id}">${p.head_can_manage_specialties ? "سحب صلاحية التخصصات من رئيس الدفعة" : "السماح لرئيس الدفعة بإدارة التخصصات"}</button>
           <button class="btn btn-ghost btn-sm" data-graduate-editing="${p.id}">${p.graduate_editing_locked ? t('promos_graduate_unlock') : t('promos_graduate_lock')}</button>
           ${p.is_default ? "" : `<button class="btn btn-ghost btn-sm" data-linkdom="${p.id}">${t("promos_link_domain")}</button><button class="btn btn-danger btn-sm" data-delpromo="${p.id}">${t("promos_delete")}</button>`}
         </div></div>`;
@@ -6594,6 +6637,16 @@ async function renderPromosTab(panel) {
     if (state.promo?.id === p.id) state.promo.public_listing = p.public_listing;
     notifyPromoBrandChange(); refreshCachedPromotionSnapshot().catch(() => {});
     toast(t("promos_public_saved")); renderPromosTab(panel);
+  });
+  $$('[data-head-specs]', panel).forEach(b => b.onclick = async () => {
+    const p = d.list.find(x => x.id === b.dataset.headSpecs); if (!p) return;
+    const allowed = !p.head_can_manage_specialties; b.disabled = true;
+    const { error } = await db.rpc("platform_set_head_specialty_management", { _promotion_id: p.id, _allowed: allowed });
+    if (error) { toast(error.message, "err"); b.disabled = false; return; }
+    p.head_can_manage_specialties = allowed;
+    if (state.promo?.id === p.id) state.promo.head_can_manage_specialties = allowed;
+    toast(allowed ? "سُمح لرئيس الدفعة بإضافة التخصصات وتعديلها (دون حذفها)." : "سُحبت صلاحية إدارة التخصصات من رئيس الدفعة.");
+    renderPromosTab(panel);
   });
   $$('[data-single-specialty]', panel).forEach(b => b.onclick = async () => {
     const p = d.list.find(x => x.id === b.dataset.singleSpecialty); if (!p) return;

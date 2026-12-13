@@ -646,6 +646,7 @@
       );
       root.querySelector("#graduateAuthSubmit").textContent = "متابعة التحقق وإنشاء الحساب";
       root.querySelector("#graduateForgotPassword").hidden = true;
+      root.querySelector("#graduateForgotPassword").style.display = "none";
     }
     const toggle = () => {
       const existingLogin = rosterMode && root.dataset.existingLogin === "true";
@@ -682,7 +683,9 @@
           : isFrench(bridge)
             ? "Continuer"
             : "متابعة";
-      root.querySelector("#graduateForgotPassword").hidden = mode !== "signin";
+      const forgot = root.querySelector("#graduateForgotPassword");
+      forgot.hidden = mode !== "signin";
+      forgot.style.display = mode !== "signin" ? "none" : "";
     };
     root
       .querySelectorAll('[name="graduateMode"]')
@@ -712,12 +715,28 @@
           body: JSON.stringify({ promotion_id: bridge.tenant.id, registration_number }),
         });
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok || (payload.eligible !== true && payload.existing_account !== true))
+        if (!response.ok || (payload.eligible !== true && payload.existing_account !== true)) {
+          /* الرسالة تُعرض بلغة المستخدم المختارة؛ رقم غير موجود في قائمة الدفعة ← التواصل مع رئيس التخصص */
+          const french = isFrench(bridge);
+          const localized =
+            payload.code === "NOT_IN_ROSTER"
+              ? french
+                ? "Ce numéro d’inscription n’existe pas dans cette promotion. Veuillez contacter votre chef de spécialité."
+                : "رقم التسجيل غير موجود في هذه الدفعة. تواصل مع رئيس تخصصك."
+              : payload.code === "FORMAT_INVALID"
+                ? french
+                  ? `Format de numéro d’inscription incorrect${payload.mask ? ` (format requis : ${payload.mask})` : ""}.`
+                  : payload.message
+                : null;
           throw new Error(
-            payload.message ||
+            localized ||
+              payload.message ||
               payload.error ||
-              "رقم التسجيل غير متاح لإنشاء الحساب. تحقق منه أو تواصل مع الإدارة.",
+              (french
+                ? "Vérification impossible pour le moment. Réessayez plus tard."
+                : "تعذر التحقق من رقم التسجيل. حاول لاحقًا أو تواصل مع رئيس تخصصك."),
           );
+        }
         root.dataset.verifiedRegistration = registration_number;
         root.dataset.existingLogin = payload.existing_account === true ? "true" : "false";
         const student = payload.student || {};
@@ -748,6 +767,12 @@
         button.textContent = isFrench(bridge)
           ? "Vérifier le numéro d’inscription"
           : "التحقق من رقم التسجيل";
+      }
+    });
+    root.querySelector("#graduateSignupRegistration").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        root.querySelector("#graduateCheckRegistration").click();
       }
     });
     root

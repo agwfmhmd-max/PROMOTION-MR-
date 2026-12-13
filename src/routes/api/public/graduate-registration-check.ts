@@ -5,6 +5,8 @@ import { checkGraduateRegistration } from "@/lib/graduate-registration";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLATFORM_HOSTS = new Set([
   "promo-mr.vercel.app",
+  "promomr.com",
+  "www.promomr.com",
   "iscae-promo-18.vercel.app",
   "iscae-promo-18-eight.vercel.app",
 ]);
@@ -106,6 +108,8 @@ export const Route = createFileRoute("/api/public/graduate-registration-check")(
               ok: false,
               eligible: false,
               format_valid: false,
+              code: "FORMAT_INVALID",
+              mask: String(check.promotion?.registration_mask ?? ""),
               message: registrationFormatMessage(check.promotion?.registration_mask),
             },
             400,
@@ -115,8 +119,8 @@ export const Route = createFileRoute("/api/public/graduate-registration-check")(
             {
               ok: false,
               eligible: false,
-              message:
-                "رقم التسجيل غير متاح لإنشاء الحساب. تحقق من الرقم أو تواصل مع المشرف الرئيسي.",
+              code: "NOT_IN_ROSTER",
+              message: "رقم التسجيل غير موجود في هذه الدفعة. تواصل مع رئيس تخصصك.",
             },
             409,
           );

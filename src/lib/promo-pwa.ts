@@ -78,7 +78,7 @@ export async function resolvePromoPwa(request: Request): Promise<PromoPwaData | 
     );
     if (
       !rows[0] &&
-      /^(?:localhost|127\.0\.0\.1|promo-mr\.vercel\.app|iscae-promo-18(?:-[a-z0-9-]+)?\.vercel\.app)$/i.test(
+      /^(?:localhost|127\.0\.0\.1|promo-mr\.vercel\.app|(?:www\.)?promomr\.com|iscae-promo-18(?:-[a-z0-9-]+)?\.vercel\.app)$/i.test(
         host,
       )
     ) {

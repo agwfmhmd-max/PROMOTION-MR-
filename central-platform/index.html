@@ -10,14 +10,14 @@
   <meta property="og:description" content="Pages indépendantes pour les promotions des universités, instituts et écoles." />
   <meta property="og:site_name" content="PROMO MR" />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://promo-mr.vercel.app/promo-mr-logo.png" />
+  <meta property="og:image" content="https://promomr.com/promo-mr-logo.png" />
   <meta property="og:image:alt" content="Emblème PROMO MR — diplômé avec toque, livre et laurier" />
-  <meta property="og:url" content="https://promo-mr.vercel.app/" />
+  <meta property="og:url" content="https://promomr.com/" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PROMO MR — Mauritanie" />
   <meta name="twitter:description" content="Pages indépendantes pour les promotions des universités, instituts et écoles." />
-  <meta name="twitter:image" content="https://promo-mr.vercel.app/promo-mr-logo.png" />
-  <link rel="canonical" href="https://promo-mr.vercel.app/" />
+  <meta name="twitter:image" content="https://promomr.com/promo-mr-logo.png" />
+  <link rel="canonical" href="https://promomr.com/" />
   <title>PROMO MR — Mauritanie</title>
   <link rel="icon" type="image/png" sizes="512x512" href="/promo-mr-logo.png" />
   <link rel="apple-touch-icon" href="/promo-mr-logo.png" />
@@ -147,8 +147,8 @@
       document.getElementById("theme").addEventListener("click",()=>{theme=theme==="light"?"dark":"light";applyTheme()});
       let brandClicks=0,brandClickTimer=0;/* Developer: Mohamed Dah Agove. Keep platform-admin authentication and dashboard on the official PROMO MR origin. */const handleBrandClick=event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();brandClicks++;clearTimeout(brandClickTimer);brandClickTimer=setTimeout(()=>{brandClicks=0},1000);if(brandClicks>=5){clearTimeout(brandClickTimer);brandClicks=0;openPlatformAdminLogin(event.currentTarget)}else if(window.scrollY>0)window.scrollTo({top:0,behavior:"smooth"})};document.getElementById("platformBrand").addEventListener("click",handleBrandClick);document.getElementById("platformHeroBrand").addEventListener("click",handleBrandClick);
       document.getElementById("request-form").addEventListener("submit",event=>{event.preventDefault();const form=new FormData(event.currentTarget),value=name=>String(form.get(name)||"").trim();const phone=value("whatsapp");if(!/^[+()\d\s.-]{6,40}$/.test(phone)){document.getElementById("req-whatsapp").focus();return}const messages=lang==="fr"?[
-        "DEMANDE DE PLATEFORME DE PROMOTION — PROMO MR","","Nom complet : "+value("name"),"E-mail : "+value("email"),"WhatsApp : "+phone,"Établissement : "+value("institution"),"Numéro de promotion : "+value("batch_number"),"Nom de la promotion : "+(value("batch_name")||"Non précisé (facultatif)"),"Exemple de numéro d'inscription : "+(value("registration_example")||"Non fourni (facultatif)"),"","Message envoyé depuis promo-mr.vercel.app"].join("\n"):[
-        "طلب إنشاء منصة دفعة — PROMO MR","","الاسم الكامل: "+value("name"),"البريد الإلكتروني: "+value("email"),"رقم WhatsApp: "+phone,"اسم المؤسسة: "+value("institution"),"رقم الدفعة: "+value("batch_number"),"اسم الدفعة: "+(value("batch_name")||"غير محدد (اختياري)"),"مثال رقم التسجيل: "+(value("registration_example")||"غير مرفق (اختياري)"),"","الرسالة مرسلة من promo-mr.vercel.app"].join("\n");location.href="https://wa.me/22220479962?text="+encodeURIComponent(messages)});
+        "DEMANDE DE PLATEFORME DE PROMOTION — PROMO MR","","Nom complet : "+value("name"),"E-mail : "+value("email"),"WhatsApp : "+phone,"Établissement : "+value("institution"),"Numéro de promotion : "+value("batch_number"),"Nom de la promotion : "+(value("batch_name")||"Non précisé (facultatif)"),"Exemple de numéro d'inscription : "+(value("registration_example")||"Non fourni (facultatif)"),"","Message envoyé depuis promomr.com"].join("\n"):[
+        "طلب إنشاء منصة دفعة — PROMO MR","","الاسم الكامل: "+value("name"),"البريد الإلكتروني: "+value("email"),"رقم WhatsApp: "+phone,"اسم المؤسسة: "+value("institution"),"رقم الدفعة: "+value("batch_number"),"اسم الدفعة: "+(value("batch_name")||"غير محدد (اختياري)"),"مثال رقم التسجيل: "+(value("registration_example")||"غير مرفق (اختياري)"),"","الرسالة مرسلة من promomr.com"].join("\n");location.href="https://wa.me/22220479962?text="+encodeURIComponent(messages)});
       document.getElementById("year").textContent=new Date().getFullYear();setLang(lang);window.addEventListener("load",()=>{if(!window.supabase){document.getElementById("promo-list").innerHTML=`<div class="status">${esc(dict[lang].error)}</div>`;return}supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});loadPromotions();loadTestimonials();wireRealtime()});
       window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer)});
       const requestDialog=document.getElementById("request");

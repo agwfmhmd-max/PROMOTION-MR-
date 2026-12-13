@@ -12,6 +12,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLATFORM_HOSTS = new Set([
   "promo-mr.vercel.app",
+  "promomr.com",
+  "www.promomr.com",
   "iscae-promo-18.vercel.app",
   "iscae-promo-18-eight.vercel.app",
 ]);
@@ -28,6 +30,7 @@ type Body = {
   request_id?: unknown;
   new_email?: unknown;
   revoke_password?: unknown;
+  confirm?: unknown;
   email?: unknown;
   registration_number?: unknown;
   promotion_id?: unknown;
@@ -194,6 +197,7 @@ const PASSWORD_ACTIONS = new Set([
   "complete",
   "notify_decision",
   "admin_change_email",
+  "admin_delete_account",
   "email_code_done",
 ]);
 
@@ -277,6 +281,47 @@ async function handlePasswordAction(
       _user_id: auth.caller.userId,
     });
     return noStore({ ok: true });
+  }
+
+  /* ===== المشرف الرئيسي يحذف حساب خريج نهائياً (حساب الدخول وبيانات الخريج المرتبطة به) ===== */
+  if (action === "admin_delete_account") {
+    const auth = await authenticateCaller(request);
+    if ("error" in auth) return auth.error;
+    if (!isPlatformAdmin(auth.caller)) return noStore({ error: "FORBIDDEN" }, 403);
+    if (body.confirm !== true) return noStore({ error: "يلزم تأكيد الحذف." }, 400);
+    if (!UUID_RE.test(promotionId) || !registration)
+      return noStore({ error: "أدخل رقم التسجيل واختر الدفعة." }, 400);
+    const prepared = await callRpc<{
+      ok?: boolean;
+      error?: string;
+      user_id?: string;
+      full_name?: string | null;
+      email?: string | null;
+    }>(serviceKey, "svc_prepare_graduate_account_deletion", {
+      _promotion_id: promotionId,
+      _registration: registration,
+      _owner: auth.caller.userId,
+    });
+    if (!prepared.ok || !prepared.data) return noStore({ error: "الخدمة غير متاحة مؤقتًا." }, 503);
+    const info = prepared.data;
+    if (!info.ok || !info.user_id) {
+      const messages: Record<string, string> = {
+        ACCOUNT_NOT_FOUND: "لا يوجد حساب خريج بهذا الرقم في هذه الدفعة.",
+        ACCOUNT_HAS_STAFF_ROLE: "هذا الحساب يملك صلاحية إدارية؛ أزل صلاحيته أولاً ثم احذفه.",
+      };
+      return noStore({ error: messages[info.error ?? ""] ?? "تعذر حذف الحساب." }, 400);
+    }
+    const removed = await fetch(
+      `${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(info.user_id)}`,
+      {
+        method: "DELETE",
+        headers: svcHeaders(serviceKey),
+        cache: "no-store",
+      },
+    ).catch(() => null);
+    if (!removed || (!removed.ok && removed.status !== 404))
+      return noStore({ error: "تعذر حذف الحساب من نظام الدخول." }, 502);
+    return noStore({ ok: true, full_name: info.full_name ?? null, email: info.email ?? null });
   }
 
   /* ===== المشرف الرئيسي يغيّر بريد خريج دون المساس ببقية بياناته (يبقى user_id نفسه) ===== */

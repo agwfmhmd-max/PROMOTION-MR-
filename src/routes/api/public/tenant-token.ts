@@ -78,6 +78,8 @@ function projectHost(host: string): boolean {
     `${project}.vercel.app`,
     "promotion-snowy.vercel.app",
     "promo-mr.vercel.app",
+    "promomr.com",
+    "www.promomr.com",
     "iscae-promo-18.vercel.app",
     "iscae-promo-18-eight.vercel.app",
     ...(deployedUrl ? [deployedUrl] : []),

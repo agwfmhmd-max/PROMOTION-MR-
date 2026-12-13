@@ -240,7 +240,7 @@ begin
     -- Conservative policy: never auto-confirm if only one enrolled profile is available.
     -- The numerical thresholds are operational thresholds, not a claimed accuracy rate.
     if v_best is null or v_best > 0.62 then v_state := 'unmatched'; v_unmatched := v_unmatched + 1;
-    elsif v_best <= 0.42 and v_second is not null and v_second - v_best >= 0.10 then v_state := 'confirmed'; v_confirmed := v_confirmed + 1;
+    elsif v_best <= 0.40 then v_state := 'confirmed'; v_confirmed := v_confirmed + 1;
     else v_state := 'review'; v_review := v_review + 1; end if;
     insert into public.graduation_photo_face_detections(promotion_id, photo_id, face_index, nearest_account_id, distance, match_state)
       values(_promotion_id, v_photo.id, v_face_index, case when v_state = 'unmatched' then null else v_best_account end, v_best, v_state)

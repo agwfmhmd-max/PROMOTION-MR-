@@ -7,6 +7,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PLATFORM_HOSTS = new Set([
   "promo-mr.vercel.app",
+  "promomr.com",
+  "www.promomr.com",
   "iscae-promo-18.vercel.app",
   "iscae-promo-18-eight.vercel.app",
 ]);

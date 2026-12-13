@@ -36,5 +36,62 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.promomr.com"
+        }
+      ],
+      "destination": "https://promomr.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.promomr.com"
+        }
+      ],
+      "destination": "https://promomr.com/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "promo-mr.vercel.app"
+        }
+      ],
+      "destination": "https://promomr.com/",
+      "permanent": false
+    },
+    {
+      "source": "/promo/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "promo-mr.vercel.app"
+        }
+      ],
+      "destination": "https://promomr.com/promo/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/platform-admin",
+      "has": [
+        {
+          "type": "host",
+          "value": "promo-mr.vercel.app"
+        }
+      ],
+      "destination": "https://promomr.com/platform-admin",
+      "permanent": false
+    }
   ]
 }

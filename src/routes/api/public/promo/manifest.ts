@@ -56,8 +56,8 @@ export const Route = createFileRoute("/api/public/promo/manifest")({
           const manifest = {
             id: startUrl,
             name,
-            /* الاسم المختصر الظاهر تحت أيقونة التطبيق: Promo 18 */
-            short_name: `Promo ${promotion.number}`.slice(0, 12),
+            /* الاسم المختصر الظاهر تحت أيقونة التطبيق: ISCAE 18 */
+            short_name: `${short} ${promotion.number}`.trim().slice(0, 12),
             description: `${short} — ${labelFr} / ${labelAr}`,
             start_url: startUrl,
             scope,
@@ -65,6 +65,15 @@ export const Route = createFileRoute("/api/public/promo/manifest")({
             background_color: "#180a42",
             theme_color: "#180a42",
             icons: [
+              /* أيقونات PNG ثابتة (192/512) شرط أساسي لقبول المتصفحات التثبيت */
+              { src: "/site/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+              { src: "/site/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+              {
+                src: "/site/icon-maskable-512.png",
+                sizes: "512x512",
+                type: "image/png",
+                purpose: "maskable",
+              },
               { src: icon, sizes: "any", type: "image/svg+xml", purpose: "any" },
               {
                 src: `${icon}&maskable=1`,
