@@ -43,28 +43,6 @@
       "has": [
         {
           "type": "host",
-          "value": "www.promomr.com"
-        }
-      ],
-      "destination": "https://promomr.com/",
-      "permanent": false
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "www.promomr.com"
-        }
-      ],
-      "destination": "https://promomr.com/:path*",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
           "value": "promo-mr.vercel.app"
         }
       ],
