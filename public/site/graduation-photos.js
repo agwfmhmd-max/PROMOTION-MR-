@@ -879,6 +879,120 @@
     );
   }
 
+  /* صور بلا تطابق: حذف أو إرسال إلى خريج برقم التسجيل (للمشرف الرئيسي ومن منحه الصلاحية) */
+  async function renderUnmatchedPhotos(bridge, panel) {
+    const wrap = panel.querySelector("[data-unmatched-wrap]");
+    if (!wrap) return;
+    const allowed = await bridge.db.rpc("can_manage_unmatched_graduation_photos", {
+      _promotion_id: bridge.tenant.id,
+    });
+    if (allowed.data !== true) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const list = wrap.querySelector("[data-unmatched-list]");
+    const items = await rpc(bridge, "list_unmatched_graduation_photos", {
+      _promotion_id: bridge.tenant.id,
+      _limit: 24,
+    }).catch(() => []);
+    list.replaceChildren();
+    if (!items?.length) {
+      list.innerHTML = `<p class="graduate-muted">${tr(bridge, "لا توجد صور بلا تطابق.", "Aucune photo sans correspondance.")}</p>`;
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement("article");
+      row.className = "graduation-review-row";
+      row.innerHTML = `<a data-un-photo target="_blank" rel="noopener" class="graduate-muted">${tr(bridge, "جارٍ تحميل الصورة…", "Chargement de la photo…")}</a><div class="graduate-actions"><input class="input" data-un-reg dir="ltr" maxlength="64" placeholder="${tr(bridge, "رقم تسجيل الخريج", "N° d’inscription du diplômé")}"><button class="btn btn-primary btn-sm" data-un-send>${tr(bridge, "إرسال إلى الخريج", "Envoyer au diplômé")}</button><button class="btn btn-ghost btn-sm" data-un-delete>${tr(bridge, "حذف الصورة", "Supprimer la photo")}</button></div>`;
+      const link = row.querySelector("[data-un-photo]");
+      apiPost(bridge, "/api/public/graduate-photos/asset", {
+        promotion_id: bridge.tenant.id,
+        photo_id: item.photo_id,
+      })
+        .then((asset) => {
+          link.href = asset.url;
+          link.innerHTML = `<img src="${esc(asset.url)}" alt="" loading="lazy" style="max-width:160px;max-height:120px;border-radius:8px;display:block">`;
+        })
+        .catch(() => {
+          link.textContent = tr(bridge, "تعذر عرض الصورة", "Aperçu indisponible");
+        });
+      row.querySelector("[data-un-delete]").addEventListener("click", async (event) => {
+        if (
+          !window.confirm(
+            tr(bridge, "حذف هذه الصورة نهائياً؟", "Supprimer définitivement cette photo ?"),
+          )
+        )
+          return;
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await apiPost(bridge, "/api/public/graduate-photos/cleanup-unmatched", {
+            promotion_id: bridge.tenant.id,
+            photo_id: item.photo_id,
+          });
+          notify(bridge, tr(bridge, "حُذفت الصورة.", "Photo supprimée."), "success");
+          row.remove();
+        } catch (error) {
+          button.disabled = false;
+          notify(
+            bridge,
+            error.message || tr(bridge, "تعذر حذف الصورة.", "Suppression impossible."),
+            "err",
+          );
+        }
+      });
+      row.querySelector("[data-un-send]").addEventListener("click", async (event) => {
+        const registration = row.querySelector("[data-un-reg]").value.trim().toUpperCase();
+        if (!registration)
+          return notify(
+            bridge,
+            tr(bridge, "أدخل رقم تسجيل الخريج.", "Saisissez le numéro d’inscription."),
+            "err",
+          );
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const result = await rpc(bridge, "assign_unmatched_graduation_photo", {
+            _promotion_id: bridge.tenant.id,
+            _photo_id: item.photo_id,
+            _registration: registration,
+          });
+          let message = tr(bridge, "أُرسلت الصورة إلى الخريج.", "Photo envoyée au diplômé.");
+          const delivery = await apiPost(bridge, "/api/public/push/graduate-status", {
+            promotion_id: bridge.tenant.id,
+            event: "photos_ready",
+            match_id: result?.match_id,
+          }).catch((error) => error);
+          message += ` ${pushDeliveryMessage(bridge, delivery)}`;
+          notify(bridge, message, "success");
+          row.remove();
+        } catch (error) {
+          button.disabled = false;
+          const text = String(error.message || "");
+          notify(
+            bridge,
+            /ACCOUNT_NOT_FOUND/.test(text)
+              ? tr(
+                  bridge,
+                  "لا يوجد خريج بهذا الرقم في هذه الدفعة (أو لم ينشئ حساباً بعد).",
+                  "Aucun diplômé avec ce numéro dans cette promotion (ou compte non créé).",
+                )
+              : /BATCH_NOT_FINALIZED/.test(text)
+                ? tr(
+                    bridge,
+                    "أكمل دفعة الرفع أولاً ثم أعد المحاولة.",
+                    "Terminez d’abord le lot de téléversement.",
+                  )
+                : text || tr(bridge, "تعذر إرسال الصورة.", "Envoi impossible."),
+            "err",
+          );
+        }
+      });
+      list.appendChild(row);
+    }
+  }
+
   async function loadAdminData(bridge, panel, canUpload, canReview, onResume, onCleanup) {
     if (!enabled(bridge)) return;
     if (canUpload) {
@@ -910,6 +1024,7 @@
           );
       }
     }
+    await renderUnmatchedPhotos(bridge, panel).catch(() => {});
     if (!canReview) return;
     const reviews = await rpc(bridge, "list_graduation_photo_review_queue", {
       _promotion_id: bridge.tenant.id,
@@ -1005,7 +1120,8 @@
     const reviewMarkup = canReview
       ? `<hr><h4>${tr(bridge, "مراجعة المطابقات غير المؤكدة", "Vérification des correspondances incertaines")}</h4><div data-review-list class="graduation-review-list"></div>`
       : "";
-    card.innerHTML = `<h4>${tr(bridge, canReview ? "إدارة ألبوم صور التخرج" : "رفع صور التخرج", canReview ? "Gestion de l’album de fin d’études" : "Téléverser les photos de fin d’études")}</h4>${uploadMarkup}${uploaderMarkup}${reviewMarkup}`;
+    const unmatchedMarkup = `<div data-unmatched-wrap hidden><hr><h4>${tr(bridge, "صور بلا تطابق", "Photos sans correspondance")}</h4><p class="graduate-muted">${tr(bridge, "صور لم يُعثر فيها على خريج مطابق. يمكنك حذف الصورة أو إرسالها إلى خريج معيّن برقم تسجيله.", "Photos sans diplômé correspondant. Vous pouvez les supprimer ou les envoyer à un diplômé précis via son numéro d’inscription.")}</p><div data-unmatched-list class="graduation-review-list"></div></div>`;
+    card.innerHTML = `<h4>${tr(bridge, canReview ? "إدارة ألبوم صور التخرج" : "رفع صور التخرج", canReview ? "Gestion de l’album de fin d’études" : "Téléverser les photos de fin d’études")}</h4>${uploadMarkup}${uploaderMarkup}${reviewMarkup}${unmatchedMarkup}`;
     stack.prepend(card);
     const filesInput = card.querySelector("#graduationPhotoFiles");
     const uploadButton = card.querySelector("#graduationPhotoUpload");

@@ -10,8 +10,12 @@
       "destination": "https://iscae-promo-18.vercel.app/site/index.html?promo=18&platform-login=1"
     },
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/seo?kind=sitemap"
+    },
+    {
       "source": "/promo/:path*",
-      "destination": "https://iscae-promo-18.vercel.app/site/index.html?promo=:path*"
+      "destination": "/api/seo?kind=promo&slug=:path*"
     },
     {
       "source": "/site/:path*",
@@ -43,10 +47,32 @@
       "has": [
         {
           "type": "host",
+          "value": "promomr.com"
+        }
+      ],
+      "destination": "https://www.promomr.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "promomr.com"
+        }
+      ],
+      "destination": "https://www.promomr.com/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
           "value": "promo-mr.vercel.app"
         }
       ],
-      "destination": "https://promomr.com/",
+      "destination": "https://www.promomr.com/",
       "permanent": false
     },
     {
@@ -57,7 +83,7 @@
           "value": "promo-mr.vercel.app"
         }
       ],
-      "destination": "https://promomr.com/promo/:path*",
+      "destination": "https://www.promomr.com/promo/:path*",
       "permanent": false
     },
     {
@@ -68,7 +94,7 @@
           "value": "promo-mr.vercel.app"
         }
       ],
-      "destination": "https://promomr.com/platform-admin",
+      "destination": "https://www.promomr.com/platform-admin",
       "permanent": false
     }
   ]

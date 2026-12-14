@@ -5,7 +5,7 @@ import { authenticateCaller, fetchPromotion, json } from "@/lib/iscae-server";
 import { graduationCloudinaryConfig } from "@/lib/cloudinary-graduation";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type Body = { promotion_id?: unknown; batch_id?: unknown };
+type Body = { promotion_id?: unknown; batch_id?: unknown; photo_id?: unknown };
 type ClaimRow = { photo_id: string; public_id: string; format: string };
 type CleanupState = {
   pending: number;
@@ -110,6 +110,64 @@ export const Route = createFileRoute("/api/public/graduate-photos/cleanup-unmatc
         }
         const promotionId = String(body.promotion_id ?? "").trim();
         const batchId = String(body.batch_id ?? "").trim();
+        const manualPhotoId = String(body.photo_id ?? "").trim();
+
+        /* ===== حذف صورة واحدة بلا تطابق يدوياً (المشرف الرئيسي أو من منحه الصلاحية) ===== */
+        if (manualPhotoId) {
+          if (!UUID_RE.test(promotionId) || !UUID_RE.test(manualPhotoId))
+            return json({ ok: false, error: "INVALID_REQUEST" }, 400);
+          const manualPromotion = await fetchPromotion(promotionId, auth.token);
+          if (!manualPromotion || manualPromotion.graduation_photos_enabled !== true)
+            return json({ ok: false, error: "GRADUATION_PHOTOS_DISABLED" }, 409);
+          const manualConfig = graduationCloudinaryConfig();
+          if (!manualConfig)
+            return json({ ok: false, error: "CLOUDINARY_CONFIGURATION_UNAVAILABLE" }, 503);
+          const begun = await userRpc<{ public_id: string; format: string; batch_id: string }[]>(
+            auth.token,
+            "begin_unmatched_photo_deletion",
+            { _promotion_id: promotionId, _photo_id: manualPhotoId },
+          );
+          if (!begun.ok) {
+            if (begun.error.includes("FORBIDDEN"))
+              return json({ ok: false, error: "FORBIDDEN" }, 403);
+            if (begun.error.includes("PHOTO_NOT_ELIGIBLE"))
+              return json({ ok: false, error: "PHOTO_NOT_ELIGIBLE" }, 409);
+            return json({ ok: false, error: "DELETE_UNAVAILABLE" }, 503);
+          }
+          const target = Array.isArray(begun.value) ? begun.value[0] : null;
+          if (!target) return json({ ok: false, error: "PHOTO_NOT_FOUND" }, 404);
+          cloudinary.config({
+            cloud_name: manualConfig.cloudName,
+            api_key: manualConfig.apiKey,
+            api_secret: manualConfig.apiSecret,
+            secure: true,
+          });
+          let providerResult = "";
+          let providerOk = false;
+          if (target.public_id.startsWith(`graduation_photos/${promotionId}/`)) {
+            try {
+              const destroyed = await cloudinary.uploader.destroy(target.public_id, {
+                resource_type: "image",
+                type: "authenticated",
+                invalidate: true,
+              });
+              providerResult = String(destroyed.result ?? "");
+              providerOk = providerResult === "ok" || providerResult === "not found";
+            } catch {
+              providerOk = false;
+            }
+          }
+          const finished = await userRpc<boolean>(auth.token, "finish_unmatched_photo_deletion", {
+            _promotion_id: promotionId,
+            _photo_id: manualPhotoId,
+            _succeeded: providerOk,
+            _provider_result: providerOk ? providerResult : null,
+            _failure_code: providerOk ? null : "CLOUDINARY_DELETE_FAILED",
+          });
+          if (!providerOk || !finished.ok) return json({ ok: false, error: "DELETE_FAILED" }, 502);
+          return json({ ok: true, deleted: true });
+        }
+
         if (!UUID_RE.test(promotionId) || !UUID_RE.test(batchId)) {
           return json({ ok: false, error: "INVALID_REQUEST" }, 400);
         }
