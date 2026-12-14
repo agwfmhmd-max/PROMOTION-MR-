@@ -15,7 +15,7 @@
     },
     {
       "source": "/promo/:path*",
-      "destination": "/api/seo?kind=promo&slug=:path*"
+      "destination": "https://iscae-promo-18.vercel.app/site/index.html?promo=:path*"
     },
     {
       "source": "/site/:path*",
