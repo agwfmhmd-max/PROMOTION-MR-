@@ -162,7 +162,7 @@ async function sitemap(_req, res) {
   return res.end(xml);
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   try {
     if (String(req.query && req.query.kind) === "sitemap") return await sitemap(req, res);
     return await promoPage(req, res);
