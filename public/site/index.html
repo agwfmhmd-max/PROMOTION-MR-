@@ -1821,6 +1821,26 @@ const I18N = {
   msg_settings_saved:{ar:"تم حفظ الإعدادات",fr:"Paramètres enregistrés"},
   exports_title:{ar:"تصدير القوائم",fr:"Exportation des listes"},
   export_general_list:{ar:"القائمة العامة",fr:"Liste générale"},
+  nl_title:{ar:"طباعة الأسماء المعتمدة",fr:"Impression des noms validés"},
+  nl_hint:{ar:"قوائم مستقلة للأسماء الكاملة وأسماء شهادات التكريم وأسماء الأوشحة، بصيغة PDF أو Excel.",fr:"Listes indépendantes des noms complets, des noms sur les certificats et sur les écharpes, en PDF ou Excel."},
+  nl_kind:{ar:"نوع القائمة",fr:"Type de liste"},
+  nl_kind_full:{ar:"الأسماء الكاملة للخريجين",fr:"Noms complets des diplômés"},
+  nl_kind_cert:{ar:"الأسماء المعتمدة لشهادات التكريم",fr:"Noms validés pour les certificats"},
+  nl_kind_sash:{ar:"الأسماء المعتمدة للأوشحة",fr:"Noms validés pour les écharpes"},
+  nl_kind_all:{ar:"قائمة شاملة (الاسم، التخصص، الترتيب، الشهادة، الوشاح)",fr:"Liste complète (nom, spécialité, rang, certificat, écharpe)"},
+  nl_spec:{ar:"التخصص",fr:"Spécialité"},
+  nl_all_specs:{ar:"كل التخصصات",fr:"Toutes les spécialités"},
+  nl_status:{ar:"الخريجون",fr:"Diplômés"},
+  nl_status_paid:{ar:"المشتركون (الدفع مؤكَّد) فقط",fr:"Inscrits (paiement confirmé) uniquement"},
+  nl_status_all:{ar:"جميع الخريجين",fr:"Tous les diplômés"},
+  nl_pdf:{ar:"طباعة / PDF",fr:"Imprimer / PDF"},
+  nl_excel:{ar:"تصدير Excel",fr:"Exporter Excel"},
+  nl_no:{ar:"م",fr:"N°"},
+  nl_name_fr:{ar:"الاسم بالفرنسية",fr:"Nom en français"},
+  nl_name_ar:{ar:"الاسم بالعربية",fr:"Nom en arabe"},
+  nl_rank:{ar:"الترتيب",fr:"Rang"},
+  nl_cert_col:{ar:"الاسم في شهادة التكريم",fr:"Nom sur le certificat"},
+  nl_sash_col:{ar:"الاسم على الوشاح",fr:"Nom sur l'écharpe"},
   no_specialty_linked:{ar:"لا يوجد تخصص مرتبط بحسابك",fr:"Aucune spécialité associée à votre compte"},
   unit_student_suffix:{ar:"طالب",fr:"étudiant(s)"},
   toast_no_export_data:{ar:"لا توجد بيانات للتصدير",fr:"Aucune donnée à exporter"},
@@ -5082,6 +5102,146 @@ function exportPDF(specId, label, withPhotos) {
   toast(t("toast_pdf_preparing"));
 }
 
+/* ------------------- قوائم الأسماء المعتمدة (طباعة / Excel) -------------------
+   تستخدم بيانات الخريجين الحالية مباشرة (state.students) دون أي نسخ مكررة. */
+function namesListStudents(specId, paidOnly) {
+  let list = exportStudentsSorted(specId);
+  if (paidOnly) list = list.filter(s => paymentOrderOf(s) !== null);
+  if (specId === "all") {
+    const idx = id => { const i = state.specialties.findIndex(x => x.id === id); return i < 0 ? 9999 : i; };
+    list = list.slice().sort((a, b) => {
+      if (a.specialty_id !== b.specialty_id) return idx(a.specialty_id) - idx(b.specialty_id);
+      const ar = paymentOrderOf(a), br = paymentOrderOf(b);
+      if (ar === null && br !== null) return 1; if (ar !== null && br === null) return -1;
+      if (ar !== br && ar !== null) return ar - br;
+      return (a.order_index || 0) - (b.order_index || 0);
+    });
+  }
+  return list;
+}
+
+function namesListData(kind, specId, paidOnly) {
+  const list = namesListStudents(specId, paidOnly);
+  const withSpec = specId === "all" && state.specialties.length > 1;
+  const nameMain = s => (state.lang === "fr" ? (s.full_name_fr || s.full_name) : s.full_name) || "";
+  const nameOther = s => (state.lang === "fr" ? s.full_name : s.full_name_fr) || "";
+  const dash = v => (v && String(v).trim()) ? String(v).trim() : "—";
+  const head = [t("nl_no")];
+  let build;
+  if (kind === "full") {
+    head.push(state.lang === "fr" ? t("nl_name_fr") : t("th_full_name"), state.lang === "fr" ? t("nl_name_ar") : t("nl_name_fr"));
+    if (withSpec) head.push(t("th_specialty"));
+    build = s => [dash(nameMain(s)), dash(nameOther(s))].concat(withSpec ? [specName(s.specialty_id)] : []);
+  } else if (kind === "cert") {
+    head.push(t("nl_cert_col"));
+    if (withSpec) head.push(t("th_specialty"));
+    build = s => [dash(certName(s))].concat(withSpec ? [specName(s.specialty_id)] : []);
+  } else if (kind === "sash") {
+    head.push(t("nl_sash_col"));
+    if (withSpec) head.push(t("th_specialty"));
+    build = s => [dash(sashName(s))].concat(withSpec ? [specName(s.specialty_id)] : []);
+  } else {
+    head.push(t("th_full_name"), t("nl_name_fr"), t("th_specialty"), t("nl_rank"), t("nl_cert_col"), t("nl_sash_col"));
+    build = s => [dash(s.full_name), dash(s.full_name_fr), specName(s.specialty_id), paymentOrderOf(s) ?? "—", dash(certName(s)), dash(sashName(s))];
+  }
+  const rows = list.map((s, i) => [i + 1].concat(build(s)));
+  const title = { full: t("nl_kind_full"), cert: t("nl_kind_cert"), sash: t("nl_kind_sash"), all: t("nl_kind_all") }[kind] || "";
+  return { head, rows, title, count: rows.length };
+}
+
+function namesListLabel(specId) {
+  return specId === "all" ? t("nl_all_specs") : specName(specId);
+}
+
+function exportNamesExcel(kind, specId, paidOnly) {
+  const d = namesListData(kind, specId, paidOnly);
+  if (!d.rows.length) return toast(t("toast_no_export_data"), "info");
+  const aoa = [[`${brandName()} — ${d.title}`], [`${t("nl_spec")}: ${namesListLabel(specId)}`], [], d.head].concat(d.rows);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = d.head.map((_, c) => ({ wch: Math.min(60, Math.max(6, ...aoa.slice(3).map(r => String(r[c] ?? "").length + 2))) }));
+  ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(0, d.head.length - 1) } }];
+  ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + d.rows.length, c: d.head.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: state.lang !== "fr" }] };
+  XLSX.utils.book_append_sheet(wb, ws, String(d.title).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31) || "Liste");
+  XLSX.writeFile(wb, `${promoInstitutionShort()}-${state.promo.number}-${kind}-${namesListLabel(specId)}.xlsx`.replace(/[\\\/:*?"<>|]/g, "-"));
+  toast(t("toast_excel_downloaded"));
+}
+
+function exportNamesPDF(kind, specId, paidOnly) {
+  const d = namesListData(kind, specId, paidOnly);
+  if (!d.rows.length) return toast(t("toast_no_export_data"), "info");
+  const isFr = state.lang === "fr";
+  const dir = isFr ? "ltr" : "rtl";
+  const align = isFr ? "left" : "right";
+  const w = window.open("", "_blank");
+  if (!w) return toast(t("toast_db_error"), "err");
+  const logo = `${location.origin}/site/brand/promo-mr-logo.png`;
+  w.document.write(`<!DOCTYPE html><html lang="${isFr ? "fr" : "ar"}" dir="${dir}"><head><meta charset="utf-8">
+    <title>${esc(brandName())} — ${esc(d.title)}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+      @page{size:A4;margin:12mm 10mm}
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{font-family:'Tajawal',sans-serif;margin:0;color:#12274d}
+      .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #c9a24a;padding-bottom:10px;margin-bottom:12px}
+      .hd img{width:62px;height:62px;border-radius:12px}
+      .hd h1{font-size:21px;margin:0 0 3px;font-weight:900}
+      .hd p{margin:0;font-size:12px;color:#55608a}
+      table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
+      th,td{border:1px solid #cfd6ea;padding:6px 8px;text-align:${align};vertical-align:middle;overflow-wrap:anywhere;word-break:break-word}
+      th{background:#12274d;color:#fff;font-weight:700}
+      td:first-child,th:first-child{width:34px;text-align:center}
+      tr:nth-child(even) td{background:#f3f6fd}
+      tr{page-break-inside:avoid}
+      thead{display:table-header-group}
+      .ft{margin-top:10px;font-size:11px;color:#6b7399;text-align:center}
+    </style></head><body>
+    <div class="hd"><img src="${esc(logo)}" alt=""><div><h1>${esc(brandName())} — ${esc(d.title)}</h1>
+    <p>${esc(t("nl_spec"))} : ${esc(namesListLabel(specId))} — ${esc(t("pdf_students_count", { n: d.count }))} — ${esc(t("pdf_print_date", { date: new Date().toLocaleString("fr-FR") }))}</p></div></div>
+    <table><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+    <tbody>${d.rows.map(r => `<tr>${r.map(c => `<td dir="auto">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <div class="ft">www.promomr.com</div>
+    <script>window.onload=()=>{const go=()=>setTimeout(()=>window.print(),500);document.fonts&&document.fonts.ready?document.fonts.ready.then(go):go()}<\/script>
+    </body></html>`);
+  w.document.close();
+  toast(t("toast_pdf_preparing"));
+}
+
+function namesExportCard(specs) {
+  const opts = (isSuper() ? [`<option value="all">${esc(t("nl_all_specs"))}</option>`] : [])
+    .concat(specs.map(sp => `<option value="${esc(sp.id)}">${esc(state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name)}</option>`)).join("");
+  if (!opts) return "";
+  return `
+  <div class="mini" id="namesExportCard" style="display:grid;gap:10px">
+    <div><b style="font-size:18px">${t("nl_title")}</b><small style="display:block">${t("nl_hint")}</small></div>
+    <label>${t("nl_kind")}
+      <select id="nlKind" class="input">
+        <option value="full">${esc(t("nl_kind_full"))}</option>
+        <option value="cert">${esc(t("nl_kind_cert"))}</option>
+        <option value="sash">${esc(t("nl_kind_sash"))}</option>
+        <option value="all">${esc(t("nl_kind_all"))}</option>
+      </select></label>
+    <label>${t("nl_spec")}<select id="nlSpec" class="input">${opts}</select></label>
+    <label>${t("nl_status")}
+      <select id="nlStatus" class="input">
+        <option value="paid">${esc(t("nl_status_paid"))}</option>
+        <option value="all">${esc(t("nl_status_all"))}</option>
+      </select></label>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm" id="nlPdf">${t("nl_pdf")}</button>
+      <button class="btn btn-emerald btn-sm" id="nlXlsx">${t("nl_excel")}</button>
+    </div>
+  </div>`;
+}
+
+function bindNamesExport() {
+  const pick = () => ({ kind: $("#nlKind").value, spec: $("#nlSpec").value, paid: $("#nlStatus").value === "paid" });
+  const pdf = $("#nlPdf"), xl = $("#nlXlsx");
+  if (pdf) pdf.onclick = () => { const o = pick(); exportNamesPDF(o.kind, o.spec, o.paid); };
+  if (xl) xl.onclick = () => { const o = pick(); exportNamesExcel(o.kind, o.spec, o.paid); };
+}
+
 function renderExports(panel) {
   const specs = isSuper() ? state.specialties : state.specialties.filter(s => s.id === state.me.specialty_id);
   panel.innerHTML = `
@@ -5090,7 +5250,9 @@ function renderExports(panel) {
       ${isSuper() ? exportCard("all", t("export_general_list"), state.students.length) : ""}
       ${specs.map(sp => exportCard(sp.id, state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name, state.students.filter(s => s.specialty_id === sp.id).length)).join("")}
       ${!specs.length && !isSuper() ? `<div class="empty">${t("no_specialty_linked")}</div>` : ""}
+      ${namesExportCard(specs)}
     </div>`;
+  bindNamesExport();
   $$("[data-exp]").forEach(b => b.onclick = () => {
     const { exp, kind, label } = b.dataset;
     if (kind === "csv") exportCSV(exp, label);
@@ -7280,5 +7442,6 @@ db.auth.onAuthStateChange((event, session) => {
 <script src="/site/vendor/face-api.js" defer></script>
 <script src="/site/graduate-loader.js" defer></script>
 <script src="/site/graduation-photos.js" defer></script>
+<script src="/site/payment-invoices.js" defer></script>
 </body>
 </html>
