@@ -479,7 +479,7 @@
     if (/ACCOUNT_NOT_FOUND/.test(msg)) return "لا يوجد حساب خريج بهذا الرقم في هذه الدفعة. يجب أن يكون للخريج حساب أولاً.";
     if (/SUBSCRIPTION_ALREADY_APPROVED/.test(msg)) return "هذا الخريج دفع بالفعل ولا يمكن إصدار وصل مكرر.";
     if (/PENDING_REQUEST_EXISTS/.test(msg)) return "لدى الخريج طلب دفع قيد المراجعة؛ اقبله أو ارفضه أولاً.";
-    if (/FORBIDDEN/.test(msg)) return "هذه العملية للمشرف الرئيسي فقط.";
+    if (/FORBIDDEN/.test(msg)) return "هذه العملية للمشرف الرئيسي، أو لرئيس الدفعة إذا منحه المشرف الرئيسي الصلاحية.";
     return msg;
   }
 
@@ -493,7 +493,7 @@
       sec.id = "pmiAdminCard";
       sec.innerHTML =
         "<h4>فواتير الدفع</h4>" +
-        (ctx.isPlatformAdmin
+        ((ctx.canCash === undefined ? ctx.isPlatformAdmin : ctx.canCash)
           ? '<div class="graduate-staff-note" style="margin-bottom:10px"><b>دفع نقدي:</b> أدخل رقم تسجيل الخريج (يجب أن يكون لديه حساب) وأكّد استلام المبلغ؛ سيُفعَّل اشتراكه وتصدر فاتورته وإشعاره تلقائياً.</div><div class="graduate-grid"><label>رقم تسجيل الخريج<input id="pmiCashReg" class="input" dir="ltr" maxlength="40" autocomplete="off"></label></div><div class="graduate-actions"><button id="pmiCashBtn" class="btn btn-primary btn-sm">تأكيد الدفع النقدي وإصدار الفاتورة</button></div><hr>'
           : "") +
         '<label>بحث في الفواتير<input id="pmiSearch" class="input" placeholder="رقم الوصل / الاسم / رقم التسجيل"></label><div id="pmiList"><p class="graduate-muted">جاري التحميل…</p></div>';

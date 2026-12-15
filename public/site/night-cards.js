@@ -914,10 +914,17 @@
       var reg = await activeReg(),
         sub = await reg.pushManager.getSubscription();
       if (!sub)
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
-        });
+        sub = await Promise.race([
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
+          }),
+          new Promise(function (_, rej) {
+            setTimeout(function () {
+              rej(new Error("PUSH_SUBSCRIBE_TIMEOUT"));
+            }, 20000);
+          }),
+        ]);
       var args = {
         p_endpoint: sub.endpoint,
         p_p256dh: subKey(sub, "p256dh"),
@@ -1714,10 +1721,17 @@
       if (!reg || !reg.active) return;
       var sub = await reg.pushManager.getSubscription();
       if (!sub)
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
-        });
+        sub = await Promise.race([
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
+          }),
+          new Promise(function (_, rej) {
+            setTimeout(function () {
+              rej(new Error("PUSH_SUBSCRIBE_TIMEOUT"));
+            }, 20000);
+          }),
+        ]);
       /* مزامنة صامتة: تحدّث اشتراكاً موجوداً لهذه الدفعة فقط ولا تُنشئ اشتراكاً جديداً (منعاً لتسرب إشعارات دفعة إلى جهاز دفعة أخرى). */
       var r = await db.rpc("refresh_push_subscription", {
         p_endpoint: sub.endpoint,

@@ -637,7 +637,7 @@ html.dark .result-message{background:rgba(139,92,246,.10)}
 #notifBanner .ib-txt b{display:block;font-size:15px;font-weight:900}
 #notifBanner .ib-txt small{opacity:.9;font-size:12.5px}
 #notifBanner .ib-actions{display:flex;gap:8px;align-items:center}
-#notifBanner .ib-install{background:#fff;color:var(--violet-700);border:0;border-radius:12px;padding:9px 16px;font-weight:900;cursor:pointer;font-family:inherit}
+#notifBanner .ib-install{background:#fff;color:#4c2a9e;border:0;border-radius:12px;padding:9px 16px;font-weight:900;cursor:pointer;font-family:inherit}
 #notifBanner .ib-close{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:12px;padding:9px 12px;font-weight:700;cursor:pointer;font-family:inherit}
 @media print{#notifBanner{display:none!important}}
 .notif-list{display:flex;flex-direction:column;gap:12px;margin-top:16px}
@@ -3177,6 +3177,8 @@ function categoryStatsVisible() {
 function categoryVisible(category) {
   /* الفئة لا تظهر إلا بعد تأكيد الإعدادات من الخادم؛ الكاش المحلي لا يقرّر الظهور أبداً (كان سبب ظهور فئات مخفية لمستخدمين آخرين). */
   if (state.categoryVisibilityPending) return false;
+  /* مفتاح «إظهار الفئات» العام إن أُطفئ أخفى الفئات في كل الواجهات (الجداول والبحث والتصدير) وليس العدّادات فقط. */
+  if ((state.settings || {}).show_category_stats === false) return false;
   /* إغلاق افتراضي: لا تظهر الفئة إلا إذا أكّد الخادم صراحةً أنها ظاهرة (قيمة true). */
   return (state.settings || {})[`show_category_${String(category || '').toLowerCase()}`] === true;
 }
@@ -5098,7 +5100,11 @@ function drawStatsBody(r, daily, totals, err) {
 /** قائمة الطلاب المصدَّرة مرتّبة (تُستخدم للتصدير والطباعة). */
 function exportStudentsSorted(specialtyId) {
   const list = specialtyId === "all" ? visibleStudents() : visibleStudents().filter(s => s.specialty_id === specialtyId);
+  const multi = (state.specialties || []).length > 1;
+  const sidx = id => { const i = (state.specialties || []).findIndex(x => x.id === id); return i < 0 ? 9999 : i; };
   return list.slice().sort((a, b) => {
+    /* عند تعدد التخصصات: تُجمَّع القائمة حسب التخصص ثم يُرتَّب كل تخصص وحده بترتيبه الخاص. */
+    if (multi && a.specialty_id !== b.specialty_id) return sidx(a.specialty_id) - sidx(b.specialty_id);
     const ar = paymentOrderOf(a), br = paymentOrderOf(b);
     if (ar === null && br !== null) return 1; if (ar !== null && br === null) return -1;
     if (ar !== null && br !== null && ar !== br) return ar - br;
@@ -5112,6 +5118,7 @@ function exportRows(specialtyId) {
     order: t("label_order"), name: t("th_full_name"), reg: t("th_reg_number"), phone: t("th_phone"),
     sash: t("th_sash"), cert: t("th_certificate"), spec: t("th_specialty"), cat: t("th_category"), date: t("th_date_added")
   };
+  const showCat = ["A","B","C","D"].some(categoryVisible);
   return list.map(s => ({
     [H.order]: displayRankOf(s) ?? "—",
     [H.name]: s.full_name,
@@ -5120,7 +5127,7 @@ function exportRows(specialtyId) {
     [H.sash]: sashName(s),
     [H.cert]: certName(s),
     [H.spec]: specName(s.specialty_id),
-    [H.cat]: categoryOf(paymentOrderOf(s)) || "—",
+    ...(showCat ? { [H.cat]: (categoryVisible(categoryOf(paymentOrderOf(s))) && categoryOf(paymentOrderOf(s))) || "—" } : {}),
     [H.date]: new Date(s.created_at).toLocaleDateString("fr-FR")
   }));
 }
@@ -6272,6 +6279,13 @@ const notifSeenIds = new Set();
 let notifBannerDismissed = false;
 try { notifBannerDismissed = sessionStorage.getItem("iscae-notif-dismissed") === "1"; } catch (e) {}
 
+/** مهلة أمان: لا تبقى عملية التفعيل معلّقة للأبد (بعض المتصفحات لا تردّ على subscribe) فيبقى الزر/الشريط عالقاً. */
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label || "TIMEOUT")), ms);
+    Promise.resolve(promise).then(v => { clearTimeout(timer); resolve(v); }, e => { clearTimeout(timer); reject(e); });
+  });
+}
 const pushSupported = () =>
   "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const realtimeNotifSupported = () => !!db && typeof db.channel === "function";
@@ -6382,13 +6396,13 @@ async function enablePush() {
 
     let sub = await reg.pushManager.getSubscription();
     if (!sub) {
-      sub = await reg.pushManager.subscribe({
+      sub = await withTimeout(reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey())
-      });
+      }), 20000, "PUSH_SUBSCRIBE_TIMEOUT");
     }
 
-    const { error } = await db.rpc("save_push_subscription", {
+    const { error } = await withTimeout(db.rpc("save_push_subscription", {
       p_endpoint: sub.endpoint,
       p_p256dh: subKey(sub, "p256dh"),
       p_auth: subKey(sub, "auth"),
@@ -6396,7 +6410,7 @@ async function enablePush() {
       p_user_agent: navigator.userAgent.slice(0, 300),
       p_lang: state.lang,
       ...(tenantOn() ? { p_promo: TENANT.id } : {})
-    });
+    }), 20000, "PUSH_SAVE_TIMEOUT");
     if (error) throw error;
 
     notifMarkEnabled();

@@ -50,7 +50,7 @@ begin
   if _status not in ('approved','rejected') then raise exception 'INVALID_DECISION'; end if;
   if _status='rejected' and length(btrim(coalesce(_reason,'')))<3 then raise exception 'REJECTION_REASON_REQUIRED'; end if;
   if v.status <> 'pending' then raise exception 'REQUEST_ALREADY_REVIEWED'; end if;
-  -- Preserve the live FIFO review guard; only the explicitly authorized cash flow bypasses it.
+  -- قاعدة الأقدمية FIFO؛ يتجاوزها فقط مسار الدفع النقدي المصرَّح به.
   if coalesce(current_setting('promo.cash_confirm', true), '') <> '1'
      and exists(
        select 1 from public.subscription_requests prior
@@ -82,11 +82,12 @@ begin
       insert into public.students(full_name,full_name_fr,registration_number,phone,certificate_name,sash_name,specialty_id,created_by,promotion_id)
       values(g.full_name,g.full_name_fr,g.registration_number,g.phone,g.certificate_name,g.sash_name,v_spec,auth.uid(),g.promotion_id) returning * into s;
     end if;
-    select coalesce(max(payment_order_index),0)+1 into v_paid_order from public.students where promotion_id=v.promotion_id and specialty_id=v_spec;
+    -- الترتيب العام للدفعة (تعتمد عليه الفئات)؛ ترتيب كل تخصص يُحسب للعرض عبر student_display_rank.
+    select coalesce(max(payment_order_index),0)+1 into v_paid_order from public.students where promotion_id=v.promotion_id;
     update public.students set payment_order_index=v_paid_order where id=s.id;
     update public.graduate_accounts set membership_status='active',student_id=s.id,specialty_id=v_spec,updated_at=now() where id=g.id;
     update public.subscription_requests set status='approved',rejection_reason=null,reviewed_by=auth.uid(),reviewed_at=now(),updated_at=now() where id=v.id returning * into v;
-    -- The invoice trigger runs on the status update above; retain the live receipt/link notification.
+    -- مشغّل zzz_issue_payment_invoice يصدر الفاتورة عند التحديث أعلاه؛ نرفق رقم الوصل ورابطها بالإشعار.
     select i.id, i.receipt_number into v_invoice_id, v_receipt
       from public.payment_invoices i where i.request_id=v.id;
     insert into public.graduate_notifications(promotion_id,user_id,title,body,url)
@@ -147,12 +148,15 @@ where not exists (select 1 from public.settings s where s.promotion_id = p.id);
 create or replace function public.category_is_visible(_promotion_id uuid, _category text)
 returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((
-    select case upper(coalesce(_category, ''))
-      when 'A' then coalesce(s.show_category_a, true)
-      when 'B' then coalesce(s.show_category_b, true)
-      when 'C' then coalesce(s.show_category_c, true)
-      when 'D' then coalesce(s.show_category_d, true)
-      else true end
+    select case
+      when s.show_category_stats is false then false   -- المفتاح العام مُطفأ: لا فئات في أي مكان
+      else case upper(coalesce(_category, ''))
+        when 'A' then coalesce(s.show_category_a, true)
+        when 'B' then coalesce(s.show_category_b, true)
+        when 'C' then coalesce(s.show_category_c, true)
+        when 'D' then coalesce(s.show_category_d, true)
+        else true end
+    end
     from public.settings s where s.promotion_id = _promotion_id order by s.id limit 1
   ), false);
 $$;
@@ -173,5 +177,77 @@ drop trigger if exists guard_settings_category_visibility on public.settings;
 create trigger guard_settings_category_visibility
   before update on public.settings
   for each row execute function public.guard_settings_category_visibility();
+
+-- ===== 4) علم واحد لصلاحية رئيس الدفعة + الترتيب العام + الدفع النقدي برئيس الدفعة المصرَّح له =====
+create or replace function public.mp_head_payment_granted(_promotion_id uuid)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select auth.uid() is not null
+    and exists (select 1 from public.admins a
+                where a.user_id = auth.uid() and coalesce(a.is_active, true)
+                  and a.promotion_id = _promotion_id and a.role = 'super_admin' and a.is_platform is not true)
+    and coalesce((select p.head_can_confirm_payments from public.promotions p where p.id = _promotion_id), false);
+$$;
+
+create or replace function public.mp_finance_reviewer(_promotion_id uuid)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select auth.uid() is not null and public.can_review_payments(_promotion_id);
+$$;
+
+create or replace function public.get_head_payment_confirm(_promotion_id uuid)
+returns boolean language sql stable security definer set search_path to 'public' as $$
+  select case when public.mp_feature_admin(_promotion_id, array['finance','super_admin'])
+    then coalesce((select p.head_can_confirm_payments from public.promotions p where p.id = _promotion_id), false) else false end;
+$$;
+
+create or replace function public.set_head_payment_confirm(_promotion_id uuid, _enabled boolean)
+returns boolean language sql security definer set search_path to 'public' as $$
+  select public.platform_set_head_payment_confirmation(_promotion_id, _enabled);
+$$;
+
+create or replace function public.platform_confirm_cash_payment(_promotion_id uuid, _registration text)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare g public.graduate_accounts; v_n integer; v_req uuid; v_inv public.payment_invoices;
+begin
+  if auth.uid() is null or not (public.is_platform_admin() or public.mp_head_payment_granted(_promotion_id)) then raise exception 'FORBIDDEN'; end if;
+  select count(*) into v_n from public.graduate_accounts a where a.promotion_id = _promotion_id and upper(btrim(a.registration_number)) = upper(btrim(coalesce(_registration, '')));
+  if v_n <> 1 then raise exception 'ACCOUNT_NOT_FOUND'; end if;
+  select * into g from public.graduate_accounts a where a.promotion_id = _promotion_id and upper(btrim(a.registration_number)) = upper(btrim(_registration)) for update;
+  if g.membership_status = 'active' or exists (select 1 from public.subscription_requests r where r.account_id = g.id and r.status = 'approved') then raise exception 'SUBSCRIPTION_ALREADY_APPROVED'; end if;
+  if exists (select 1 from public.subscription_requests r where r.account_id = g.id and r.status = 'pending') then raise exception 'PENDING_REQUEST_EXISTS'; end if;
+  perform set_config('promo.cash_confirm', '1', true);
+  insert into public.subscription_requests(promotion_id, account_id, bank_id, amount, proof_path, sender_phone, status)
+    values (_promotion_id, g.id, null, 1, 'cash:manual', 'CASH-PAYMENT', 'pending') returning id into v_req;
+  perform public.review_subscription_request(v_req, 'approved', null);
+  perform set_config('promo.cash_confirm', '', true);
+  select * into v_inv from public.payment_invoices where request_id = v_req;
+  return jsonb_build_object('ok', true, 'request_id', v_req, 'invoice_id', v_inv.id, 'receipt_number', v_inv.receipt_number, 'user_id', g.user_id);
+end $$;
+revoke all on function public.platform_confirm_cash_payment(uuid, text) from public, anon;
+grant execute on function public.platform_confirm_cash_payment(uuid, text) to authenticated;
+
+create or replace function public.rebuild_promotion_payment_order(_promotion_id uuid)
+returns void language plpgsql security definer set search_path to 'public' as $$
+begin
+  if _promotion_id is null then raise exception 'PROMOTION_CONTEXT_REQUIRED'; end if;
+  update public.students set payment_order_index = null where promotion_id = _promotion_id and payment_order_index is not null;
+  with approved as (
+    select distinct on (s.id) s.id as student_id,
+           coalesce(r.reviewed_at, r.created_at) as paid_at, r.id as request_id
+    from public.graduate_accounts g
+    join public.subscription_requests r on r.account_id = g.id and r.promotion_id = g.promotion_id and r.status = 'approved'
+    join lateral (
+      select candidate.id from public.students candidate
+      where candidate.promotion_id = g.promotion_id
+        and (candidate.id = g.student_id or (g.student_id is null and upper(btrim(candidate.registration_number)) = upper(btrim(g.registration_number))))
+      order by (candidate.id = g.student_id) desc nulls last, candidate.id limit 1
+    ) s on true
+    where g.promotion_id = _promotion_id
+    order by s.id, coalesce(r.reviewed_at, r.created_at), r.id
+  ), ranked as (
+    select a.student_id, row_number() over (order by a.paid_at, a.request_id, a.student_id)::integer as idx from approved a
+  )
+  update public.students s set payment_order_index = ranked.idx
+  from ranked where s.id = ranked.student_id and s.promotion_id = _promotion_id;
+end $$;
 
 commit;

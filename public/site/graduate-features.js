@@ -2166,6 +2166,8 @@
       window.PromoMRInvoices?.mountAdmin(bridge, root, {
         canManageFinance,
         isPlatformAdmin,
+        /* الدفع النقدي: المشرف الرئيسي دائماً، ورئيس الدفعة فقط إذا منحه المشرف الرئيسي صلاحية تأكيد الدفع. */
+        canCash: isPlatformAdmin || (isHead && headConfirmGranted),
         promotionId,
       });
     } catch (_) {}
