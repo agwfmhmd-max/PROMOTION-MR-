@@ -1090,6 +1090,68 @@ html:not(.dark)[data-palette]{color-scheme:light;--text:#172033;--muted:#465365;
 html.dark[data-palette]{color-scheme:dark;--bg:#0c1422;--bg-2:#142136;--surface:rgba(20,33,54,.96);--surface-solid:#17273e;--text:#f8fafc;--muted:#c3cedb;--contrast-accent:#e2e8f0;--stroke:rgba(203,213,225,.24);--border:var(--stroke);--violet-50:#1d2c43;--violet-100:#2a3d56;--violet-300:#91a7c2;--shadow-sm:0 1px 3px rgba(0,0,0,.38);--shadow-md:0 10px 25px -5px rgba(0,0,0,.48);--shadow-lg:0 20px 25px -5px rgba(0,0,0,.58);--grad-soft:linear-gradient(180deg,#0c1422 0%,#080e18 100%)}
 html[data-palette="custom"]{--bg:color-mix(in srgb,var(--custom-color,#102744) 4%,#fff);--bg-2:#fff;--surface:rgba(255,255,255,.92);--surface-solid:#fff;--text:#172033;--muted:#465365;--stroke:color-mix(in srgb,var(--custom-color,#102744) 20%,#d7dee8);--border:var(--stroke);--grad-soft:linear-gradient(180deg,var(--bg),color-mix(in srgb,var(--custom-color,#102744) 8%,#fff))}
 html.dark[data-palette="custom"]{--bg:color-mix(in srgb,var(--custom-color,#102744) 24%,#070d17);--bg-2:#101a2b;--surface:rgba(18,30,49,.96);--surface-solid:#17273e;--text:#f8fafc;--muted:#c3cedb;--stroke:rgba(203,213,225,.24);--border:var(--stroke);--violet-50:color-mix(in srgb,var(--custom-color,#102744) 32%,#111827);--violet-100:color-mix(in srgb,var(--custom-color,#102744) 44%,#1f2937);--grad-soft:linear-gradient(180deg,var(--bg),#080e18)}
+/* الوضع الداكن مع كل لوحات الألوان: كانت اللوحات تعيد ألوان النصوص الفاتحة فتصبح الكتابة غير واضحة */
+html.dark[data-palette]:not([data-palette="custom"]){
+  --bg:#0b1220; --bg-2:#111c2e; --surface:rgba(18,30,49,.96); --surface-solid:#17273e;
+  --text:#f8fafc; --muted:#c3cedb; --stroke:rgba(203,213,225,.24); --border:var(--stroke);
+  --violet-50:color-mix(in srgb,var(--violet-600) 30%,#111827);
+  --violet-100:color-mix(in srgb,var(--violet-600) 42%,#1f2937);
+  --grad-soft:linear-gradient(180deg,#0b1220,#080e18)
+}
+
+/* ===== تصدير القوائم — تصميم احترافي ===== */
+.xp-wrap{display:grid;gap:18px}
+.xp-hero{position:relative;overflow:hidden;border-radius:26px;padding:22px 22px 20px;color:#fff;
+  background:linear-gradient(135deg,#0f2447 0%,#1b4164 55%,#2a5d8a 100%);box-shadow:0 18px 40px -22px rgba(16,39,68,.7)}
+.xp-hero::after{content:"";position:absolute;inset-inline-end:-40px;top:-40px;width:170px;height:170px;border-radius:50%;
+  background:radial-gradient(circle,rgba(201,162,74,.55),transparent 70%)}
+.xp-hero .xp-ico{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);margin-bottom:10px}
+.xp-hero h3{margin:0 0 6px;font-size:21px;font-weight:900;line-height:1.4;color:#fff}
+.xp-hero p{margin:0;font-size:13.5px;line-height:1.8;color:rgba(255,255,255,.88);max-width:62ch}
+.xp-card{border:1px solid var(--stroke);background:var(--surface-solid);border-radius:24px;padding:18px;display:grid;gap:16px;box-shadow:var(--shadow-sm)}
+.xp-step{display:flex;align-items:center;gap:10px;font-weight:900;font-size:15px;color:var(--text)}
+.xp-step i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;color:#fff;background:linear-gradient(135deg,#c9a24a,#a67c1f);flex:none}
+.xp-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.xp-kind{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:18px;
+  border:2px solid var(--stroke);background:var(--bg-2);color:var(--text);transition:.18s;min-height:74px}
+.xp-kind:hover{border-color:var(--violet-300);transform:translateY(-1px)}
+.xp-kind:focus-visible{outline:3px solid var(--violet-300);outline-offset:2px}
+.xp-kind .k-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--violet-50);color:var(--violet-600)}
+html.dark .xp-kind .k-ico{color:#e8eefb}
+.xp-kind b{display:block;font-size:14.5px;font-weight:900;line-height:1.4;color:var(--text)}
+.xp-kind small{display:block;margin-top:3px;font-size:12px;line-height:1.6;color:var(--muted)}
+.xp-kind.on{border-color:#c9a24a;background:linear-gradient(180deg,rgba(201,162,74,.14),rgba(201,162,74,.04));box-shadow:0 8px 22px -14px rgba(201,162,74,.9)}
+.xp-kind.on .k-ico{background:linear-gradient(135deg,#c9a24a,#a67c1f);color:#fff}
+.xp-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;align-items:end}
+.xp-field{display:grid;gap:6px;min-width:0}
+.xp-field>span{font-size:13px;font-weight:800;color:var(--muted)}
+.xp-select{width:100%;min-height:48px;border-radius:14px;border:2px solid var(--stroke);background:var(--bg-2);color:var(--text);padding:0 14px;font:inherit;font-weight:700;box-sizing:border-box}
+.xp-select:focus{outline:none;border-color:#c9a24a;box-shadow:0 0 0 4px rgba(201,162,74,.2)}
+.xp-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:16px;background:var(--bg-2);border:2px solid var(--stroke)}
+.xp-seg button{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;padding:10px 8px;border-radius:12px;font-weight:800;font-size:13px;line-height:1.5;color:var(--muted);transition:.15s}
+.xp-seg button.on{background:linear-gradient(135deg,#12274d,#1b4164);color:#fff;box-shadow:0 6px 16px -8px rgba(16,39,68,.9)}
+.xp-sum{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:18px;background:var(--violet-50);border:1px dashed var(--violet-300)}
+.xp-sum .num{font-size:34px;line-height:1;font-weight:900;color:var(--text);font-variant-numeric:tabular-nums}
+.xp-sum .lbl{font-size:13px;font-weight:800;color:var(--muted);line-height:1.6}
+.xp-sum .lbl b{display:block;color:var(--text);font-size:14px}
+.xp-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.xp-actions{grid-template-columns:1fr}}
+.xp-btn{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;min-height:52px;padding:0 16px;border-radius:16px;font-weight:900;font-size:15px;color:#fff;transition:.15s;text-align:center}
+.xp-btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.xp-btn:focus-visible{outline:3px solid var(--violet-300);outline-offset:2px}
+.xp-btn.pdf{background:linear-gradient(135deg,#12274d,#1b4164);box-shadow:0 12px 24px -14px rgba(16,39,68,.95)}
+.xp-btn.xls{background:linear-gradient(135deg,#059669,#10b981);box-shadow:0 12px 24px -14px rgba(5,150,105,.95)}
+.xp-btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
+.xp-lists-title{font-weight:900;font-size:16px;color:var(--text);margin:6px 2px 0}
+.xp-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--stroke);background:var(--surface-solid);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow-sm)}
+.xp-row .xp-meta{flex:1;min-width:170px}
+.xp-row .xp-meta b{display:block;font-size:16.5px;font-weight:900;color:var(--text)}
+.xp-row .xp-meta small{color:var(--muted);font-weight:700}
+.xp-row .xp-acts{display:flex;flex-wrap:wrap;gap:8px}
+.xp-mini{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 14px;border-radius:12px;font-weight:800;font-size:13px;color:var(--text);background:var(--bg-2);border:1.5px solid var(--stroke)}
+.xp-mini:hover{border-color:#c9a24a}
+.xp-mini.pri{background:linear-gradient(135deg,#12274d,#1b4164);color:#fff;border-color:transparent}
+.xp-mini.grn{background:linear-gradient(135deg,#059669,#10b981);color:#fff;border-color:transparent}
 body{color:var(--text);background-color:var(--bg)}
 input,select,textarea{color:var(--text);background-color:var(--surface-solid);border-color:var(--stroke)}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
@@ -1575,8 +1637,8 @@ const I18N = {
   /* ---- الإشعارات / Notifications ---- */
   notif_tooltip:{ar:"تفعيل التنبيهات",fr:"Activer les notifications"},
   notif_tooltip_on:{ar:"التنبيهات مفعّلة — انقر للإلغاء",fr:"Notifications activées — cliquer pour désactiver"},
-  notif_banner_title:{ar:"فعّل التنبيهات",fr:"Activez les notifications"},
-  notif_banner_text:{ar:"استقبل إشعارات المشرف الرئيسي مباشرة حتى والموقع مغلق.",fr:"Recevez les annonces de l'administrateur principal, même site fermé."},
+  notif_banner_title:{ar:"فعّل الإشعارات",fr:"Activez les notifications"},
+  notif_banner_text:{ar:"لكي تصلك إشعارات دفعتك فور صدورها، حتى لو كان الموقع مغلقاً.",fr:"Pour recevoir les annonces de votre promotion dès leur publication, même site fermé."},
   btn_notif_enable:{ar:"تفعيل",fr:"Activer"},
   msg_notif_enabled:{ar:"تم تفعيل التنبيهات",fr:"Notifications activées"},
   msg_notif_disabled:{ar:"تم إلغاء التنبيهات",fr:"Notifications désactivées"},
@@ -1822,6 +1884,9 @@ const I18N = {
   exports_title:{ar:"تصدير القوائم",fr:"Exportation des listes"},
   export_general_list:{ar:"القائمة العامة",fr:"Liste générale"},
   nl_title:{ar:"طباعة الأسماء المعتمدة",fr:"Impression des noms validés"},
+  nl_step_kind:{ar:"اختر نوع القائمة",fr:"Choisissez le type de liste"}, nl_step_filter:{ar:"حدّد النطاق",fr:"Définissez le périmètre"}, nl_step_export:{ar:"صدّر القائمة",fr:"Exportez la liste"},
+  nl_desc_full:{ar:"الاسم الكامل بالعربية والفرنسية",fr:"Nom complet en arabe et en français"}, nl_desc_cert:{ar:"الأسماء المعتمدة على شهادات التكريم",fr:"Noms validés pour les certificats de distinction"}, nl_desc_sash:{ar:"الأسماء المعتمدة المطبوعة على الأوشحة",fr:"Noms validés imprimés sur les écharpes"}, nl_desc_all:{ar:"الاسم، التخصص، الترتيب، الشهادة والوشاح",fr:"Nom, spécialité, rang, certificat et écharpe"},
+  nl_count_label:{ar:"عدد الأسماء في القائمة",fr:"Noms dans la liste"}, nl_scope_label:{ar:"النطاق",fr:"Périmètre"}, xp_lists_title:{ar:"قوائم الخريجين التفصيلية",fr:"Listes détaillées des diplômés"},
   nl_hint:{ar:"قوائم مستقلة للأسماء الكاملة وأسماء شهادات التكريم وأسماء الأوشحة، بصيغة PDF أو Excel.",fr:"Listes indépendantes des noms complets, des noms sur les certificats et sur les écharpes, en PDF ou Excel."},
   nl_kind:{ar:"نوع القائمة",fr:"Type de liste"},
   nl_kind_full:{ar:"الأسماء الكاملة للخريجين",fr:"Noms complets des diplômés"},
@@ -2123,7 +2188,8 @@ function applyPromoRow(row) {
     graduate_roster_uploaded: row.graduate_roster_uploaded === true,
     registration_mask: row.registration_mask || "I#####", night_event_enabled: row.night_event_enabled !== false,
     public_listing: row.public_listing === true, single_specialty_enabled: row.single_specialty_enabled === true, graduate_editing_locked: row.graduate_editing_locked === true,
-    head_can_manage_specialties: row.head_can_manage_specialties === true };
+    head_can_manage_specialties: row.head_can_manage_specialties === true,
+    head_can_confirm_payments: row.head_can_confirm_payments === true };
   state.promoReady = true;
 }
 async function withPromoInstitution(row) {
@@ -2646,6 +2712,26 @@ $("#btnLangToggle").onclick = () => {
 /* ------------------------- 4. CATEGORIES ------------------------- */
 /** Only an approved payment rank can assign a student category; roster/upload order never does. */
 function paymentOrderOf(student) { const n = Number(student?.payment_order_index); return Number.isInteger(n) && n > 0 ? n : null; }
+/** الترتيب المعروض: داخل التخصص عند تعدد التخصصات، وإلا الترتيب العام للدفعة. الفئات تبقى محسوبة على الترتيب العام. */
+let specialtyRankCache = { arr: null, t: 0, map: null };
+function specialtyRankMap() {
+  const arr = state.students || [];
+  const now = Date.now();
+  if (specialtyRankCache.arr === arr && now - specialtyRankCache.t < 300 && specialtyRankCache.map) return specialtyRankCache.map;
+  const bySpec = new Map();
+  arr.forEach(st => { const n = paymentOrderOf(st); if (n !== null) { const k = st.specialty_id || "_"; if (!bySpec.has(k)) bySpec.set(k, []); bySpec.get(k).push([n, st.id]); } });
+  const map = new Map();
+  bySpec.forEach(list => { list.sort((x, y) => x[0] - y[0]); list.forEach(([, id], i) => map.set(id, i + 1)); });
+  specialtyRankCache = { arr, t: now, map };
+  return map;
+}
+function displayRankOf(student) {
+  const base = paymentOrderOf(student);
+  if (base === null) return null;
+  if ((state.specialties || []).length <= 1) return base;
+  const r = specialtyRankMap().get(student.id);
+  return r === undefined ? base : r;
+}
 function categoryOf(order, settings = state.settings || {}) {
   const rank = Number(order);
   if (!Number.isInteger(rank) || rank < 1) return null;
@@ -3091,7 +3177,8 @@ function categoryStatsVisible() {
 function categoryVisible(category) {
   /* الفئة لا تظهر إلا بعد تأكيد الإعدادات من الخادم؛ الكاش المحلي لا يقرّر الظهور أبداً (كان سبب ظهور فئات مخفية لمستخدمين آخرين). */
   if (state.categoryVisibilityPending) return false;
-  return (state.settings || {})[`show_category_${String(category || '').toLowerCase()}`] !== false;
+  /* إغلاق افتراضي: لا تظهر الفئة إلا إذا أكّد الخادم صراحةً أنها ظاهرة (قيمة true). */
+  return (state.settings || {})[`show_category_${String(category || '').toLowerCase()}`] === true;
 }
 
 function renderStats() {
@@ -3729,7 +3816,7 @@ function renderStudents(panel) {
       </tr></thead>
       <tbody>${list.length ? shownList.map(s => `
         <tr>
-          <td><b>${paymentOrderOf(s) ?? "—"}</b></td>
+          <td><b>${displayRankOf(s) ?? "—"}</b></td>
           <td>${photoUrl(s) ? `<img class="student-thumb" src="${esc(photoUrl(s))}" alt="${esc(s.full_name)}" loading="lazy" />` : `<span class="muted">—</span>`}</td>
           <td>${esc(studentDisplayName(s))}</td>
           <td>${esc(s.registration_number)}</td>
@@ -3854,7 +3941,7 @@ function studentModal(student, specs) {
         ${platformCanEdit ? `<div class="grid-2"><div class="field"><label>${t("field_reg_number_required")}</label><input name="registration_number" required dir="ltr" placeholder="${esc(registrationExample())}" value="${esc(student?.registration_number || "")}" /></div><div class="field"><label>${t("field_phone_plain")}</label><input name="phone" dir="ltr" value="${esc(student?.phone || "")}" /></div></div>` : `<div class="field"><label>${t("field_reg_number_required")}</label><input value="${esc(student?.registration_number || "")}" dir="ltr" readonly aria-readonly="true" /></div>`}
         <div class="grid-2"><div class="field"><label>${t("field_sash_optional")}</label><input name="sash_name" maxlength="160" value="${esc(sashName(student))}" /></div><div class="field"><label>${t("field_certificate_optional")}</label><input name="certificate_name" maxlength="160" value="${esc(rawCertName(student))}" /></div></div>
         ${platformCanEdit ? `<div class="field"><label>${t("field_photo_optional")}</label><div class="photo-box"><div class="photo-thumb" id="stPhotoThumb">${photoUrl(student) ? `<img id="stPhotoImg" src="${esc(photoUrl(student))}" alt="" />` : `<span id="stPhotoEmpty">${t("photo_none")}</span>`}</div><div class="stack" style="gap:8px"><input type="file" id="stPhotoFile" accept="image/jpeg,image/jpg,image/png,image/webp" style="display:none"/><input type="hidden" name="photo_url" id="stPhotoUrl" value="${esc(photoUrl(student))}"/><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="stPhotoPick">${photoUrl(student) ? t("photo_replace") : t("photo_choose")}</button><button type="button" class="btn btn-danger btn-sm ${photoUrl(student) ? "" : "hidden"}" id="stPhotoDel">${t("photo_remove")}</button></div><small class="muted" style="font-size:11px">${t("photo_hint")}</small></div></div></div><div class="field"><label>${t("field_specialty_required")}</label>${state.promo.single_specialty_enabled && specs.length === 1 ? `<input type="hidden" name="specialty_id" value="${esc(specs[0].id)}"/><div class="st-card" style="padding:12px 14px">${esc(state.lang === 'fr' ? (specs[0].name_fr || specs[0].name) : specs[0].name)}</div>` : `<select name="specialty_id" required>${specs.map(s=>`<option value="${s.id}" ${student?.specialty_id===s.id?"selected":""}>${esc(state.lang==='fr'?(s.name_fr||s.name):s.name)}</option>`).join("")}</select>`}</div>` : `<p class="muted" style="font-size:12px">يمكنك تعديل الأسماء واسم شهادة التكريم واسم الوشاح فقط؛ رقم التسجيل للقراءة فقط.</p>`}
-        ${isEdit ? `<p class="muted" style="font-size:12px">${t("current_order_info", { order: paymentOrderOf(student) ?? "—", cat: paymentOrderOf(student) === null || !categoryVisible(categoryOf(paymentOrderOf(student))) ? "—" : categoryOf(paymentOrderOf(student)) })}${isSuper() ? "" : t("cannot_edit_note")}</p>` : `<p class="muted" style="font-size:12px">${t("auto_order_note")}</p>`}
+        ${isEdit ? `<p class="muted" style="font-size:12px">${t("current_order_info", { order: displayRankOf(student) ?? "—", cat: paymentOrderOf(student) === null || !categoryVisible(categoryOf(paymentOrderOf(student))) ? "—" : categoryOf(paymentOrderOf(student)) })}${isSuper() ? "" : t("cannot_edit_note")}</p>` : `<p class="muted" style="font-size:12px">${t("auto_order_note")}</p>`}
         <button class="btn btn-primary btn-block" type="submit">${isEdit ? t("btn_save_changes") : t("btn_add_student_submit")}</button>
       </form>
       <div class="modal-foot"><button class="btn btn-ghost" data-close>${t("btn_cancel")}</button></div>
@@ -4261,7 +4348,7 @@ function renderSettings(panel) {
         <input type="checkbox" name="show_category_stats" ${s.show_category_stats === false ? "" : "checked"} style="width:18px;height:18px;accent-color:var(--violet-600)" />
         <span>${t("field_show_category_stats")}</span>
       </label>
-      <section class="st-card" style="margin-top:10px"><h4 style="font-weight:900;margin:0 0 6px">${t("category_visibility_title")}</h4><p class="muted" style="font-size:12px;line-height:1.7">${t("category_visibility_note")}</p><div class="grid-2">${["A","B","C","D"].map(c => `<label class="row" style="gap:8px;align-items:center;cursor:pointer;font-weight:700"><input type="checkbox" name="show_category_${c.toLowerCase()}" ${s[`show_category_${c.toLowerCase()}`] === false ? "" : "checked"} style="width:18px;height:18px;accent-color:var(--violet-600)" /><span>${t("kpi_cat_prefix")}${c}</span></label>`).join("")}</div></section>
+      <section class="st-card" style="margin-top:10px"><h4 style="font-weight:900;margin:0 0 6px">${t("category_visibility_title")}</h4><p class="muted" style="font-size:12px;line-height:1.7">${t("category_visibility_note")} ${isPlatform() ? "" : (state.lang === "fr" ? "Ce réglage est réservé à l'administrateur principal de la plateforme." : "هذا الإعداد يتحكم به المشرف الرئيسي للمنصة وحده.")}</p><div class="grid-2">${["A","B","C","D"].map(c => `<label class="row" style="gap:8px;align-items:center;cursor:pointer;font-weight:700"><input type="checkbox" name="show_category_${c.toLowerCase()}" ${s[`show_category_${c.toLowerCase()}`] === true ? "checked" : ""} ${isPlatform() ? "" : "disabled"} style="width:18px;height:18px;accent-color:var(--violet-600)" /><span>${t("kpi_cat_prefix")}${c}</span></label>`).join("")}</div></section>
 
       <h3 style="font-weight:900;margin-top:8px">${t("graduates_counts_title")}</h3>
       <p class="muted" style="font-size:13px;margin-top:-8px">${t("graduates_counts_note")}</p>
@@ -4342,10 +4429,6 @@ function renderSettings(panel) {
     const totalRaw = (f.total_graduates_override ?? "").toString().trim();
     const extraPayload = {
       show_category_stats: !!f.show_category_stats,
-      show_category_a: !!f.show_category_a,
-      show_category_b: !!f.show_category_b,
-      show_category_c: !!f.show_category_c,
-      show_category_d: !!f.show_category_d,
       total_graduates_override: totalRaw === "" ? null : Number(totalRaw),
       specialty_counts_override: singleSpecialtyOn()
         ? (state.settings?.specialty_counts_override ?? null)
@@ -4361,6 +4444,17 @@ function renderSettings(panel) {
       if (!error) { saveExtraSettings = false; toast(t("warn_settings_columns"), "err"); }
     }
     if (error) { toast(t("err_save_failed", { msg: error.message }), "err"); return; }
+    /* ظهور الفئات يتحكم به المشرف الرئيسي فقط، عبر دالة مخصصة، ولا يمر أبداً عبر حفظ الإعدادات العام. */
+    if (isPlatform() && tenantOn()) {
+      for (const c of ["a", "b", "c", "d"]) {
+        const want = !!f[`show_category_${c}`];
+        if ((state.settings || {})[`show_category_${c}`] !== want) {
+          const r = await db.rpc("platform_update_category_visibility", { _promotion_id: TENANT.id, _category: c.toUpperCase(), _visible: want });
+          if (!r.error) { state.settings = { ...(state.settings || {}), [`show_category_${c}`]: want }; }
+          else toast(r.error.message, "err");
+        }
+      }
+    }
     state.settings = { ...(state.settings || {}), ...basePayload, ...(saveExtraSettings ? extraPayload : {}) };
     state.categoryVisibilityPending = false;
     if (!saveExtraSettings) {
@@ -5019,7 +5113,7 @@ function exportRows(specialtyId) {
     sash: t("th_sash"), cert: t("th_certificate"), spec: t("th_specialty"), cat: t("th_category"), date: t("th_date_added")
   };
   return list.map(s => ({
-    [H.order]: paymentOrderOf(s) ?? "—",
+    [H.order]: displayRankOf(s) ?? "—",
     [H.name]: s.full_name,
     [H.reg]: s.registration_number,
     [H.phone]: s.phone || "",
@@ -5145,7 +5239,7 @@ function namesListData(kind, specId, paidOnly) {
     build = s => [dash(sashName(s))].concat(withSpec ? [specName(s.specialty_id)] : []);
   } else {
     head.push(t("th_full_name"), t("nl_name_fr"), t("th_specialty"), t("nl_rank"), t("nl_cert_col"), t("nl_sash_col"));
-    build = s => [dash(s.full_name), dash(s.full_name_fr), specName(s.specialty_id), paymentOrderOf(s) ?? "—", dash(certName(s)), dash(sashName(s))];
+    build = s => [dash(s.full_name), dash(s.full_name_fr), specName(s.specialty_id), displayRankOf(s) ?? "—", dash(certName(s)), dash(sashName(s))];
   }
   const rows = list.map((s, i) => [i + 1].concat(build(s)));
   const title = { full: t("nl_kind_full"), cert: t("nl_kind_cert"), sash: t("nl_kind_sash"), all: t("nl_kind_all") }[kind] || "";
@@ -5180,31 +5274,41 @@ function exportNamesPDF(kind, specId, paidOnly) {
   const w = window.open("", "_blank");
   if (!w) return toast(t("toast_db_error"), "err");
   const logo = `${location.origin}/site/brand/promo-mr-logo.png`;
+  const when = new Date().toLocaleString(isFr ? "fr-FR" : "ar-MR", { timeZone: "Africa/Nouakchott" });
   w.document.write(`<!DOCTYPE html><html lang="${isFr ? "fr" : "ar"}" dir="${dir}"><head><meta charset="utf-8">
     <title>${esc(brandName())} — ${esc(d.title)}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
     <style>
-      @page{size:A4;margin:12mm 10mm}
-      *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @page{size:A4;margin:12mm 10mm 14mm;@bottom-center{content:counter(page) " / " counter(pages);font:600 10px Tajawal,sans-serif;color:#6b7399}}
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
       body{font-family:'Tajawal',sans-serif;margin:0;color:#12274d}
-      .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid #c9a24a;padding-bottom:10px;margin-bottom:12px}
-      .hd img{width:62px;height:62px;border-radius:12px}
-      .hd h1{font-size:21px;margin:0 0 3px;font-weight:900}
-      .hd p{margin:0;font-size:12px;color:#55608a}
-      table{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:auto}
-      th,td{border:1px solid #cfd6ea;padding:6px 8px;text-align:${align};vertical-align:middle;overflow-wrap:anywhere;word-break:break-word}
-      th{background:#12274d;color:#fff;font-weight:700}
-      td:first-child,th:first-child{width:34px;text-align:center}
-      tr:nth-child(even) td{background:#f3f6fd}
+      .hd{position:relative;display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#0f2447,#1b4164);color:#fff;border-radius:16px;padding:14px 18px;border-bottom:4px solid #c9a24a}
+      .hd img{width:66px;height:66px;border-radius:14px;border:2px solid rgba(201,162,74,.85);background:#12274d;flex:none}
+      .hd .tt{flex:1;min-width:0}
+      .hd h1{font-size:22px;margin:0 0 4px;font-weight:900;line-height:1.3;color:#fff}
+      .hd .sub{margin:0;font-size:12.5px;color:rgba(255,255,255,.85);font-weight:500}
+      .hd .cnt{flex:none;text-align:center;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:8px 16px}
+      .hd .cnt b{display:block;font-size:24px;line-height:1;font-weight:900;color:#f3d98a}
+      .hd .cnt span{font-size:11px;color:rgba(255,255,255,.85)}
+      .meta{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
+      .chip{font-size:11.5px;font-weight:700;color:#12274d;background:#f4efe0;border:1px solid #e3d6ab;border-radius:99px;padding:4px 12px}
+      table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;table-layout:auto;border:1px solid #cfd6ea;border-radius:12px;overflow:hidden}
+      th,td{padding:7px 10px;text-align:${align};vertical-align:middle;overflow-wrap:anywhere;word-break:break-word;border-bottom:1px solid #e3e8f4}
+      th{background:#12274d;color:#fff;font-weight:800;font-size:12px;border-bottom:3px solid #c9a24a}
+      td:first-child,th:first-child{width:38px;text-align:center;font-weight:800;color:#8a6d1c}
+      tr:nth-child(even) td{background:#f5f7fd}
+      tr:last-child td{border-bottom:0}
       tr{page-break-inside:avoid}
       thead{display:table-header-group}
-      .ft{margin-top:10px;font-size:11px;color:#6b7399;text-align:center}
+      .ft{margin-top:12px;padding-top:8px;border-top:2px solid #c9a24a;display:flex;justify-content:space-between;font-size:10.5px;color:#6b7399}
     </style></head><body>
-    <div class="hd"><img src="${esc(logo)}" alt=""><div><h1>${esc(brandName())} — ${esc(d.title)}</h1>
-    <p>${esc(t("nl_spec"))} : ${esc(namesListLabel(specId))} — ${esc(t("pdf_students_count", { n: d.count }))} — ${esc(t("pdf_print_date", { date: new Date().toLocaleString("fr-FR") }))}</p></div></div>
+    <div class="hd"><img src="${esc(logo)}" alt=""><div class="tt"><h1>${esc(d.title)}</h1>
+    <p class="sub">${esc(brandName())}</p></div>
+    <div class="cnt"><b>${d.count}</b><span>${esc(t("nl_count_label"))}</span></div></div>
+    <div class="meta"><span class="chip">${esc(t("nl_spec"))} : ${esc(namesListLabel(specId))}</span><span class="chip">${esc(t("pdf_print_date", { date: when }))}</span></div>
     <table><thead><tr>${d.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead>
     <tbody>${d.rows.map(r => `<tr>${r.map(c => `<td dir="auto">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>
-    <div class="ft">www.promomr.com</div>
+    <div class="ft"><span>www.promomr.com</span><span>${esc(brandName())}</span></div>
     <script>window.onload=()=>{const go=()=>setTimeout(()=>window.print(),500);document.fonts&&document.fonts.ready?document.fonts.ready.then(go):go()}<\/script>
     </body></html>`);
   w.document.close();
@@ -5215,26 +5319,46 @@ function namesExportCard(specs) {
   const opts = (isSuper() ? [`<option value="all">${esc(t("nl_all_specs"))}</option>`] : [])
     .concat(specs.map(sp => `<option value="${esc(sp.id)}">${esc(state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name)}</option>`)).join("");
   if (!opts) return "";
+  const ic = {
+    full: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    cert: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.5 7 22l5-3 5 3-1.5-7.5"/></svg>',
+    sash: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 3l16 18M9 3l11 13M4 8l11 13"/></svg>',
+    all: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>'
+  };
+  const kind = (k, label, desc, on) => `<button type="button" class="xp-kind${on ? " on" : ""}" data-nl-kind="${k}" aria-pressed="${on ? "true" : "false"}"><span class="k-ico">${ic[k]}</span><span><b>${esc(label)}</b><small>${esc(desc)}</small></span></button>`;
   return `
-  <div class="mini" id="namesExportCard" style="display:grid;gap:10px">
-    <div><b style="font-size:18px">${t("nl_title")}</b><small style="display:block">${t("nl_hint")}</small></div>
-    <label>${t("nl_kind")}
-      <select id="nlKind" class="input">
-        <option value="full">${esc(t("nl_kind_full"))}</option>
-        <option value="cert">${esc(t("nl_kind_cert"))}</option>
-        <option value="sash">${esc(t("nl_kind_sash"))}</option>
-        <option value="all">${esc(t("nl_kind_all"))}</option>
-      </select></label>
-    <label>${t("nl_filter_spec")}<select id="nlSpec" class="input">${opts}</select></label>
-    <label>${t("nl_filter_status")}
-      <select id="nlStatus" class="input">
-        <option value="paid">${esc(t("nl_status_paid"))}</option>
-        <option value="all">${esc(t("nl_status_all"))}</option>
-      </select></label>
-    <small id="nlCount" style="font-weight:800"></small>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      <button class="btn btn-primary btn-sm" id="nlPdf">${t("nl_pdf")}</button>
-      <button class="btn btn-emerald btn-sm" id="nlXlsx">${t("nl_excel")}</button>
+  <div class="xp-wrap" id="namesExportCard">
+    <div class="xp-hero">
+      <div class="xp-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></div>
+      <h3>${t("nl_title")}</h3>
+      <p>${t("nl_hint")}</p>
+    </div>
+    <div class="xp-card">
+      <div class="xp-step"><i>1</i>${t("nl_step_kind")}</div>
+      <div class="xp-kinds" role="group">
+        ${kind("full", t("nl_kind_full"), t("nl_desc_full"), true)}
+        ${kind("cert", t("nl_kind_cert"), t("nl_desc_cert"), false)}
+        ${kind("sash", t("nl_kind_sash"), t("nl_desc_sash"), false)}
+        ${kind("all", t("nl_kind_all"), t("nl_desc_all"), false)}
+      </div>
+      <input type="hidden" id="nlKind" value="full">
+      <div class="xp-step"><i>2</i>${t("nl_step_filter")}</div>
+      <div class="xp-filters">
+        <label class="xp-field"><span>${t("nl_filter_spec")}</span><select id="nlSpec" class="xp-select">${opts}</select></label>
+        <div class="xp-field"><span>${t("nl_filter_status")}</span>
+          <div class="xp-seg" role="group">
+            <button type="button" class="on" data-nl-status="paid" aria-pressed="true">${esc(t("nl_status_paid"))}</button>
+            <button type="button" data-nl-status="all" aria-pressed="false">${esc(t("nl_status_all"))}</button>
+          </div>
+          <input type="hidden" id="nlStatus" value="paid">
+        </div>
+      </div>
+      <div class="xp-sum"><div class="num" id="nlCountNum">0</div><div class="lbl"><b>${t("nl_count_label")}</b><span id="nlCount"></span></div></div>
+      <div class="xp-step"><i>3</i>${t("nl_step_export")}</div>
+      <div class="xp-actions">
+        <button type="button" class="xp-btn pdf" id="nlPdf"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>${t("nl_pdf")}</button>
+        <button type="button" class="xp-btn xls" id="nlXlsx"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>${t("nl_excel")}</button>
+      </div>
     </div>
   </div>`;
 }
@@ -5242,8 +5366,24 @@ function namesExportCard(specs) {
 function bindNamesExport() {
   const pick = () => ({ kind: $("#nlKind").value, spec: $("#nlSpec").value, paid: $("#nlStatus").value === "paid" });
   const pdf = $("#nlPdf"), xl = $("#nlXlsx");
-  const upCount = () => { const o = pick(), el = $("#nlCount"); if (el) el.textContent = `${t("nl_count")}: ${namesListStudents(o.spec, o.paid).length}`; };
-  ["#nlKind", "#nlSpec", "#nlStatus"].forEach(sel => { const el = $(sel); if (el) el.onchange = upCount; });
+  const upCount = () => {
+    const o = pick(), n = namesListStudents(o.spec, o.paid).length;
+    const num = $("#nlCountNum"), el = $("#nlCount");
+    if (num) num.textContent = n;
+    if (el) el.textContent = `${namesListLabel(o.spec)}`;
+    [pdf, xl].forEach(b => { if (b) b.disabled = n === 0; });
+  };
+  $$("[data-nl-kind]").forEach(b => b.onclick = () => {
+    $("#nlKind").value = b.dataset.nlKind;
+    $$("[data-nl-kind]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+    upCount();
+  });
+  $$("[data-nl-status]").forEach(b => b.onclick = () => {
+    $("#nlStatus").value = b.dataset.nlStatus;
+    $$("[data-nl-status]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+    upCount();
+  });
+  const sp = $("#nlSpec"); if (sp) sp.onchange = upCount;
   upCount();
   if (pdf) pdf.onclick = () => { const o = pick(); exportNamesPDF(o.kind, o.spec, o.paid); };
   if (xl) xl.onclick = () => { const o = pick(); exportNamesExcel(o.kind, o.spec, o.paid); };
@@ -5255,6 +5395,7 @@ function renderExports(panel) {
     <div class="panel-head"><h2>${t("exports_title")}</h2></div>
     <div class="stack">
       ${namesExportCard(specs)}
+      <div class="xp-lists-title">${t("xp_lists_title")}</div>
       ${isSuper() ? exportCard("all", t("export_general_list"), state.students.length) : ""}
       ${specs.map(sp => exportCard(sp.id, state.lang === "fr" ? (sp.name_fr || sp.name) : sp.name, state.students.filter(s => s.specialty_id === sp.id).length)).join("")}
       ${!specs.length && !isSuper() ? `<div class="empty">${t("no_specialty_linked")}</div>` : ""}
@@ -5269,16 +5410,16 @@ function renderExports(panel) {
   });
 }
 const exportCard = (id, label, count) => `
-  <div class="mini" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <div style="flex:1;min-width:160px">
-      <b style="font-size:18px">${esc(label)}</b>
+  <div class="xp-row">
+    <div class="xp-meta">
+      <b>${esc(label)}</b>
       <small>${count} ${t("unit_student_suffix")}</small>
     </div>
-    <div class="row" style="gap:8px;flex-wrap:wrap">
-      <button class="btn btn-primary btn-sm" data-exp="${id}" data-kind="pdf-photos" data-label="${esc(label)}">${t("print_with_photos")}</button>
-      <button class="btn btn-primary btn-sm" data-exp="${id}" data-kind="pdf"  data-label="${esc(label)}">${t("print_without_photos")}</button>
-      <button class="btn btn-emerald btn-sm" data-exp="${id}" data-kind="xlsx" data-label="${esc(label)}">Excel</button>
-      <button class="btn btn-ghost btn-sm"  data-exp="${id}" data-kind="csv"  data-label="${esc(label)}">CSV</button>
+    <div class="xp-acts">
+      <button class="xp-mini pri" data-exp="${id}" data-kind="pdf-photos" data-label="${esc(label)}">${t("print_with_photos")}</button>
+      <button class="xp-mini pri" data-exp="${id}" data-kind="pdf"  data-label="${esc(label)}">${t("print_without_photos")}</button>
+      <button class="xp-mini grn" data-exp="${id}" data-kind="xlsx" data-label="${esc(label)}">Excel</button>
+      <button class="xp-mini"  data-exp="${id}" data-kind="csv"  data-label="${esc(label)}">CSV</button>
     </div>
   </div>`;
 
@@ -6111,7 +6252,20 @@ async function loadVapidPublicKey() {
 }
 
 const NOTIF_DEVICE_KEY = "iscae-notif-device";
-const notifState = { on: false, busy: false };
+const notifState = { on: false, busy: false, userEnabled: false };
+const NOTIF_ENABLED_KEY = "promo-notif-enabled:";
+function notifEnabledFlagKey() { try { return NOTIF_ENABLED_KEY + (tenantOn() ? TENANT.id : "main"); } catch (e) { return NOTIF_ENABLED_KEY + "main"; } }
+/** المصدر الوحيد لحالة «تم التفعيل»: يخفي الشريط فوراً ولا يمكن لأي تهيئة متأخرة أن تعيده. */
+function notifMarkEnabled() {
+  notifState.on = true;
+  notifState.userEnabled = true;
+  notifBannerDismissed = true;
+  try { sessionStorage.setItem("iscae-notif-dismissed", "1"); } catch (e) {}
+  try { localStorage.setItem(notifEnabledFlagKey(), "1"); } catch (e) {}
+  const banner = document.getElementById("notifBanner");
+  if (banner) banner.classList.add("hidden");
+  try { refreshNotifButton(); } catch (e) {}
+}
 let notifRealtimeChannel = null;
 let notifPollingTimer = null;
 const notifSeenIds = new Set();
@@ -6186,7 +6340,9 @@ function refreshNotifButton() {
   const banner = $("#notifBanner");
   if (banner) {
     const denied = ("Notification" in window) && Notification.permission === "denied";
-    const show = (pushSupported() || realtimeNotifSupported()) && !notifState.on && !notifBannerDismissed && !denied;
+    let flagged = false;
+    try { flagged = localStorage.getItem(notifEnabledFlagKey()) === "1" && (!("Notification" in window) || Notification.permission === "granted"); } catch (e) {}
+    const show = (pushSupported() || realtimeNotifSupported()) && !notifState.on && !notifState.userEnabled && !flagged && !notifBannerDismissed && !denied;
     banner.classList.toggle("hidden", !show);
     const ti = $("#nbTitle"), tx = $("#nbText"), be = $("#nbEnable"), bc = $("#nbClose");
     if (ti) ti.textContent = t("notif_banner_title");
@@ -6199,10 +6355,7 @@ function refreshNotifButton() {
 function enableRealtimeNotificationsFallback() {
   if (!realtimeNotifSupported()) return false;
   subscribeNotifRealtime();
-  notifState.on = true;
-  notifBannerDismissed = true;
-  try { sessionStorage.setItem("iscae-notif-dismissed", "1"); } catch (e) {}
-  refreshNotifButton();
+  notifMarkEnabled();
   toast(t("msg_notif_enabled"));
   return true;
 }
@@ -6246,10 +6399,7 @@ async function enablePush() {
     });
     if (error) throw error;
 
-    notifState.on = true;
-    notifBannerDismissed = true;
-    try { sessionStorage.setItem("iscae-notif-dismissed", "1"); } catch (e) {}
-    refreshNotifButton();
+    notifMarkEnabled();
     toast(t("msg_notif_enabled"));
   } catch (err) {
     console.error("[Push] enable failed:", err);
@@ -6271,6 +6421,8 @@ async function disablePush() {
       try { await sub.unsubscribe(); } catch (e) {}
     }
     notifState.on = false;
+    notifState.userEnabled = false;
+    try { localStorage.removeItem(notifEnabledFlagKey()); } catch (e) {}
     refreshNotifButton();
     toast(t("msg_notif_disabled"));
   } catch (err) {
@@ -6304,8 +6456,7 @@ async function pushDeviceState() {
       r = await db.rpc("save_push_subscription", { ...args, p_promo: TENANT.id });
       if (r.error) throw r.error;
     }
-    notifState.on = true;
-    refreshNotifButton();
+    notifMarkEnabled();
     return "linked";
   } catch (e) { console.warn("[Push] device link", e); return "error"; }
 }
@@ -6349,7 +6500,7 @@ async function initNotifications() {
     await loadVapidPublicKey();
     try {
       const sub = await currentPushSub();
-      notifState.on = false;
+      if (!notifState.userEnabled) notifState.on = false;
       if (sub && Notification.permission === "granted") {
         /* تجديد صامت لاشتراك موجود أصلاً في هذه الدفعة فقط؛ زيارة دفعة أخرى لا تشترك الجهاز فيها ولا تنقله إليها. */
         const { data: registered, error } = await db.rpc("refresh_push_subscription", {
@@ -6361,7 +6512,8 @@ async function initNotifications() {
           p_lang: state.lang
         });
         if (error) throw error;
-        notifState.on = registered === true;
+        if (registered === true) notifMarkEnabled();
+        else if (!notifState.userEnabled) notifState.on = false;
       }
     } catch (e) { console.warn("[Push] init", e); }
   }
@@ -6372,6 +6524,12 @@ async function initNotifications() {
 /* ---- \u0631\u0628\u0637 \u0627\u0644\u0623\u0632\u0631\u0627\u0631 ---- */
 if ($("#btnNotif")) $("#btnNotif").onclick = toggleNotifications;
 if ($("#nbEnable")) $("#nbEnable").onclick = enablePush;
+/* إذا غيّر المستخدم إذن الإشعارات من إعدادات المتصفح أثناء فتح الصفحة */
+try {
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: "notifications" }).then((st) => { st.onchange = () => { try { refreshNotifButton(); } catch (e) {} }; }).catch(() => {});
+  }
+} catch (e) {}
 if ($("#nbClose")) $("#nbClose").onclick = () => {
   notifBannerDismissed = true;
   try { sessionStorage.setItem("iscae-notif-dismissed", "1"); } catch (e) {}
@@ -6814,6 +6972,7 @@ async function renderPromosTab(panel) {
           <button class="btn btn-ghost btn-sm" data-single-specialty="${p.id}">${t("promos_single_toggle")}</button>
           <button class="btn btn-ghost btn-sm" data-photo-unmatched="head" data-id="${p.id}">${p.photo_unmatched_head_enabled ? "سحب إدارة الصور بلا تطابق من رئيس الدفعة" : "السماح لرئيس الدفعة بإدارة الصور بلا تطابق"}</button>
           <button class="btn btn-ghost btn-sm" data-photo-unmatched="uploader" data-id="${p.id}">${p.photo_unmatched_uploader_enabled ? "سحب إدارة الصور بلا تطابق من مسؤول الرفع" : "السماح لمسؤول الرفع بإدارة الصور بلا تطابق"}</button>
+          <button class="btn btn-ghost btn-sm" data-head-pay="${p.id}">${p.head_can_confirm_payments ? "سحب صلاحية تأكيد الدفع من رئيس الدفعة" : "السماح لرئيس الدفعة بتأكيد الدفع"}</button>
           <button class="btn btn-ghost btn-sm" data-head-specs="${p.id}">${p.head_can_manage_specialties ? "سحب صلاحية التخصصات من رئيس الدفعة" : "السماح لرئيس الدفعة بإدارة التخصصات"}</button>
           <button class="btn btn-ghost btn-sm" data-graduate-editing="${p.id}">${p.graduate_editing_locked ? t('promos_graduate_unlock') : t('promos_graduate_lock')}</button>
           ${p.is_default ? "" : `<button class="btn btn-ghost btn-sm" data-linkdom="${p.id}">${t("promos_link_domain")}</button><button class="btn btn-danger btn-sm" data-delpromo="${p.id}">${t("promos_delete")}</button>`}
@@ -6847,6 +7006,16 @@ async function renderPromosTab(panel) {
     if (error) { toast(error.message, "err"); b.disabled = false; return; }
     p[who] = next;
     toast(next ? "مُنحت الصلاحية: حذف الصور بلا تطابق أو إرسالها إلى خريج برقم تسجيله." : "سُحبت الصلاحية.");
+    renderPromosTab(panel);
+  });
+  $$('[data-head-pay]', panel).forEach(b => b.onclick = async () => {
+    const p = d.list.find(x => x.id === b.dataset.headPay); if (!p) return;
+    const allowed = !p.head_can_confirm_payments; b.disabled = true;
+    const { error } = await db.rpc("platform_set_head_payment_confirmation", { _promotion_id: p.id, _allowed: allowed });
+    if (error) { toast(error.message, "err"); b.disabled = false; return; }
+    p.head_can_confirm_payments = allowed;
+    if (state.promo?.id === p.id) state.promo.head_can_confirm_payments = allowed;
+    toast(allowed ? "مُنح رئيس الدفعة صلاحية تأكيد الدفع وقبول الطلبات." : "سُحبت صلاحية تأكيد الدفع من رئيس الدفعة.");
     renderPromosTab(panel);
   });
   $$('[data-head-specs]', panel).forEach(b => b.onclick = async () => {

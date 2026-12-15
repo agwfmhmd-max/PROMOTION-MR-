@@ -861,6 +861,11 @@
     if (typeof notifState === "undefined") return;
     if (notifState.busy) return;
     notifState.busy = true;
+    var nbBtn = document.getElementById("nbEnable");
+    if (nbBtn) {
+      nbBtn.disabled = true;
+      nbBtn.style.opacity = ".7";
+    }
     var fallback = function () {
       try {
         if (typeof enableRealtimeNotificationsFallback === "function")
@@ -924,9 +929,12 @@
       if (tenantOn()) args.p_promo = TENANT.id;
       var r = await dbc().rpc("save_push_subscription", args);
       if (r.error) throw r.error;
-      notifState.on = true;
       try {
-        if (typeof refreshNotifButton === "function") refreshNotifButton();
+        if (typeof notifMarkEnabled === "function") notifMarkEnabled();
+        else {
+          notifState.on = true;
+          if (typeof refreshNotifButton === "function") refreshNotifButton();
+        }
       } catch (e) {}
       say(
         typeof t === "function"
@@ -946,6 +954,10 @@
       );
     } finally {
       notifState.busy = false;
+      if (nbBtn) {
+        nbBtn.disabled = false;
+        nbBtn.style.opacity = "";
+      }
     }
   }
   document.addEventListener(
