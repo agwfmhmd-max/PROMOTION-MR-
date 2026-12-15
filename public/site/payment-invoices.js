@@ -85,6 +85,17 @@
     ".pmi-foot .site svg{width:40px;height:40px}" +
     ".pmi-foot .vr{width:3px;height:44px;background:#c9a24a}" +
     ".pmi-foot .tg{font-size:18px;font-weight:700;max-width:340px;line-height:1.3;text-align:center}" +
+    ".pmi-val .pmi-vt{display:block;width:100%}.pmi-page[data-lang=ar] .pmi-vt{text-align:right}.pmi-page[data-lang=fr] .pmi-vt{text-align:left}" +
+    /* الفاتورة الفرنسية: اتجاه من اليسار إلى اليمين (العناوين يساراً والقيم يميناً) */
+    ".pmi-page[data-lang=fr]{direction:ltr}" +
+    ".pmi-page[data-lang=fr] .pmi-row{direction:ltr}" +
+    ".pmi-page[data-lang=fr] .pmi-lab,.pmi-page[data-lang=fr] .pmi-lab.l{direction:ltr;text-align:left;justify-content:flex-start;font-size:18px;width:52%;max-width:400px}" +
+    ".pmi-page[data-lang=fr] .pmi-lab svg,.pmi-page[data-lang=fr] .pmi-lab.l svg{margin-inline-start:auto}" +
+    ".pmi-page[data-lang=fr] .pmi-val,.pmi-page[data-lang=fr] .pmi-val.l{direction:ltr;text-align:left;justify-content:flex-start}" +
+    ".pmi-page[data-lang=fr] .pmi-sec .pmi-tab{right:auto;left:0;direction:ltr;flex-direction:row-reverse;justify-content:flex-end;min-width:340px}" +
+    ".pmi-page[data-lang=fr] .pmi-sec .pmi-tab svg{margin-inline-start:0}" +
+    ".pmi-page[data-lang=fr] .pmi-box{border-radius:0 14px 14px 14px}" +
+    ".pmi-page[data-lang=fr] .pmi-title{direction:ltr}" +
     /* واجهة العرض */
     ".pmi-modal-body{padding:10px 12px 16px}" +
     ".pmi-tabs{display:flex;gap:8px;margin:0 0 10px}" +
@@ -169,13 +180,13 @@
 
   function sizeClass(text) {
     var n = String(text || "").length;
-    return n > 70 ? "xs" : n > 38 ? "sm" : "";
+    return n > 70 ? "xs" : n > 27 ? "sm" : "";
   }
   function row(label, value, icon, fr) {
     var v = value == null || value === "" ? "—" : value;
     return (
       '<div class="pmi-row"><div class="pmi-lab' + (fr ? " l" : "") + '">' + label + (icon || "") + '</div><div class="pmi-val ' +
-      (fr ? "l" : "r") + " " + sizeClass(v) + '" dir="auto">' + esc(v) + "</div></div>"
+      (fr ? "l" : "r") + " " + sizeClass(v) + '"><span class="pmi-vt" dir="auto">' + esc(v) + "</span></div></div>"
     );
   }
 
@@ -518,7 +529,19 @@
             var r = await bridge.db.rpc("resend_payment_invoice", { _invoice_id: b.dataset.pmiResend });
             b.disabled = false;
             if (r.error) return say(bridge, r.error.message, "err");
-            say(bridge, "أُعيد إرسال الفاتورة إلى الخريج (إشعار داخل حسابه).", "success");
+            var pushed = null;
+            try {
+              pushed = gf().postPromotionPush
+                ? await gf().postPromotionPush(bridge, { event: "invoice_resent", invoice_id: b.dataset.pmiResend })
+                : null;
+            } catch (e) {}
+            say(
+              bridge,
+              pushed && pushed.sent > 0
+                ? "أُعيد إرسال الفاتورة إلى الخريج: إشعار داخل حسابه + إشعار على هاتفه."
+                : "أُعيد إرسال الفاتورة إلى الخريج (إشعار داخل حسابه؛ لا يوجد جهاز مشترك نشط لإشعار الهاتف).",
+              "success",
+            );
             load();
           });
         });

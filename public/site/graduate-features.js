@@ -19,7 +19,7 @@
     document.documentElement.classList.add("graduate-direct-pending");
   const css = `
     .graduate-entry{margin-inline-start:8px!important;border:1px solid rgba(197,162,83,.48)!important;color:var(--ink,#102744)!important;background:var(--surface-solid,#fffdf8)!important;text-decoration:none!important;white-space:nowrap}
-    .graduate-entry[hidden]{display:none!important}
+    .graduate-entry[hidden]{display:none!important}.graduate-modal [hidden],.graduate-card [hidden]{display:none!important}
     .graduate-entry:hover{border-color:var(--accent,#c5a253)!important;box-shadow:0 8px 20px -12px var(--ink,#102744)!important;transform:translateY(-1px)}
     .dark .graduate-entry{color:#f3f7fb!important;background:#182435!important;border-color:#52657e!important}
     .dark .graduate-status.pending{background:#493817!important;color:#ffe29a!important}.dark .graduate-status.active,.dark .graduate-status.approved{background:#173d2c!important;color:#a9efc3!important}.dark .graduate-status.rejected{background:#4a2028!important;color:#ffc0c8!important}
@@ -359,6 +359,8 @@
     const seen = new Set();
     let pollTimer = null;
     let stopped = false;
+    let baseline = true;
+    const seenKey = `pm-notif-seen-${bridge.tenant.id}-${userId}`;
     const consume = (row) => {
       if (!row?.id || row.user_id !== userId || seen.has(row.id)) return;
       seen.add(row.id);
@@ -391,7 +393,31 @@
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(20);
-      if (!error) (data || []).reverse().forEach(consume);
+      if (error) return;
+      const rows = (data || []).slice().reverse();
+      if (baseline) {
+        /* أول جلب عند فتح المنصة: الإشعارات القديمة تبقى في قائمة الإشعارات ولا تُعرض كلها كتنبيهات متراكمة؛
+           يُنبَّه فقط بالجديد منذ آخر زيارة (بحدّ أقصى اثنان). */
+        baseline = false;
+        let last = 0;
+        try {
+          last = Number(localStorage.getItem(seenKey)) || 0;
+        } catch (_) {}
+        const fresh = last
+          ? rows.filter((row) => new Date(row.created_at).getTime() > last).slice(-2)
+          : [];
+        const freshIds = new Set(fresh.map((row) => row.id));
+        rows.forEach((row) => {
+          if (!freshIds.has(row.id)) seen.add(row.id);
+        });
+        fresh.forEach(consume);
+      } else rows.forEach(consume);
+      const newest = rows.reduce((m, row) => Math.max(m, new Date(row.created_at).getTime() || 0), 0);
+      if (newest) {
+        try {
+          localStorage.setItem(seenKey, String(newest));
+        } catch (_) {}
+      }
     };
     poll();
     pollTimer = window.setInterval(poll, 10000);
@@ -668,7 +694,10 @@
       const profileFields = root.querySelector("#graduateRosterProfileFields");
       if (profileFields) profileFields.hidden = !verified || existingLogin;
       const confirmWrap = root.querySelector("#graduatePasswordConfirmWrap");
-      if (confirmWrap) confirmWrap.hidden = existingLogin;
+      if (confirmWrap) {
+        confirmWrap.hidden = existingLogin;
+        confirmWrap.style.display = existingLogin ? "none" : "";
+      }
       const password = root.querySelector("#graduatePassword");
       if (password)
         password.setAttribute("autocomplete", existingLogin ? "current-password" : "new-password");
@@ -1519,13 +1548,16 @@
       <section class="graduate-card"><h4>ملفي وعضويتي</h4><p>حالة العضوية: <span class="graduate-status ${esc(acc.membership_status)}">${esc(acc.membership_status === "active" ? "مفعّلة" : acc.membership_status === "suspended" ? "موقوفة" : "قيد المراجعة")}</span></p><p class="graduate-muted">${isFrench(bridge) ? "Nom complet" : "الاسم الكامل"}: ${esc(isFrench(bridge) ? acc.full_name_fr || acc.full_name : acc.full_name || acc.full_name_fr)} · ${isFrench(bridge) ? "Numéro d’inscription" : "رقم التسجيل"}: ${esc(acc.registration_number)}</p>${acc.phone ? `<p class="graduate-muted">الهاتف: ${esc(acc.phone)}</p>` : ""}${linkedStudent?.payment_order_index != null ? `<p class="graduate-staff-note">${isFrench(bridge) ? "Votre rang dans la promotion" : "ترتيبك في الدفعة"} : <b>${Number(linkedStudent.payment_order_index)}</b></p>` : ""}${acc.certificate_name ? `<p class="graduate-muted">اسم شهادة التكريم: ${esc(acc.certificate_name)}</p>` : ""}${acc.sash_name ? `<p class="graduate-muted">الاسم على الوشاح: ${esc(acc.sash_name)}</p>` : ""}${locked ? `<p class="graduate-staff-note">${isFrench(bridge) ? FR.get("التعديل مغلق من المشرف الرئيسي. يمكنك إضافة الصور فقط.") : "التعديل مغلق من المشرف الرئيسي. يمكنك إضافة الصور فقط."}</p>` : approved || pending ? `<p class="graduate-staff-note">${isFrench(bridge) ? "🔒 Les noms du certificat et de l’écharpe sont définitifs après le paiement et ne peuvent plus être modifiés." : "🔒 اسم شهادة التكريم والاسم على الوشاح نهائيان بعد الدفع ولا يمكن تغييرهما."}</p>` : `<div class="graduate-actions"><button class="btn btn-ghost btn-sm" id="graduateEditNames">${isFrench(bridge) ? "Modifier les noms du certificat et de l’écharpe" : "تعديل اسمي الشهادة والوشاح"}</button></div>`}</section>
       <section class="graduate-card"><h4>الاشتراك المالي</h4><p class="graduate-muted">المبلغ المحدد: <b>${esc(settings?.amount ?? 0)} ${esc(settings?.currency || "MRU")}</b></p>${latest ? `<p>آخر طلب: <span class="graduate-status ${esc(latest.status)}">${esc(latest.status === "approved" ? "مقبول" : latest.status === "rejected" ? "مرفوض" : "قيد المراجعة")}</span></p>${latest.rejection_reason ? `<p class="graduate-muted">سبب الرفض: ${esc(latest.rejection_reason)}</p>` : ""}` : '<p class="graduate-muted">لم ترسل طلب اشتراك بعد.</p>'}${approved ? '<p class="graduate-staff-note">تم قبول الدفع وتفعيل عضويتك؛ لا حاجة ولا يمكن إرسال طلب دفع آخر.</p>' : pending ? '<p class="graduate-staff-note">لديك طلب دفع قيد المراجعة. انتظر قرار مسؤول المالية قبل إرسال طلب آخر.</p>' : paymentAction}</section>
       <section class="graduate-card"><h4>ألبوم ذكرياتي <span class="graduate-muted">${memories.length} من 3</span></h4><div class="graduate-photo-list" id="graduatePhotoList">${memories.length ? '<span class="graduate-muted">جاري تحميل الصور…</span>' : '<span class="graduate-muted">لم تضف صوراً بعد. احفظ لحظاتك المميزة مع دفعتك.</span>'}</div><div class="graduate-actions"><button class="btn btn-ghost btn-sm" id="graduateMemoryBtn" ${memories.length >= 3 ? "disabled" : ""}>إضافة صورة للذكرى</button></div></section>
-      <section class="graduate-card"><h4>${isFrench(bridge) ? "Notifications de la promotion" : "إشعارات الدفعة"}</h4>${notifications.length ? notifications.map((n) => `<article class="graduate-request"><strong>${esc(n.title)}</strong><p class="graduate-muted">${esc(n.body)}</p><small class="graduate-muted">${esc(new Date(n.created_at).toLocaleString(isFrench(bridge) ? "fr-FR" : "ar"))}</small></article>`).join("") : `<p class="graduate-muted">${isFrench(bridge) ? "Aucune notification pour le moment." : "لا توجد إشعارات جديدة حالياً."}</p>`}</section>
+      <section class="graduate-card" id="graduateNotifCard"><h4>${isFrench(bridge) ? "Notifications de la promotion" : "إشعارات الدفعة"}</h4>${notifications.length ? notifications.map((n) => `<article class="graduate-request"><strong>${esc(n.title)}</strong><p class="graduate-muted">${esc(n.body)}</p><small class="graduate-muted">${esc(new Date(n.created_at).toLocaleString(isFrench(bridge) ? "fr-FR" : "ar"))}</small></article>`).join("") : `<p class="graduate-muted">${isFrench(bridge) ? "Aucune notification pour le moment." : "لا توجد إشعارات جديدة حالياً."}</p>`}</section>
       ${cards.length ? `<section class="graduate-card"><h4>${isFrench(bridge) ? "Mes cartes d’événements" : "بطاقات فعالياتي"}</h4>${cards.map((card) => `<article class="graduate-bank-row"><div><b>${esc(isFrench(bridge) ? card.ceremony_name_fr || card.ceremony_name || "" : card.ceremony_name || card.ceremony_name_fr || "")}</b><small>${esc(isFrench(bridge) ? card.card_type_name_fr || card.card_type_name || "Carte" : card.card_type_name || card.card_type_name_fr || "بطاقة")}</small></div><strong>${esc(card.quantity)} ×</strong></article>`).join("")}</section>` : ""}
       ${nightCards.length ? `<section class="graduate-card graduate-night-cards"><h4>${isFrench(bridge) ? "Mes cartes Scan — soirée" : "بطاقات Scan للحفل الليلي"}</h4><p class="graduate-muted">${isFrench(bridge) ? "Chaque carte est valable une seule fois. Partagez le lien de la carte avec son bénéficiaire." : "كل بطاقة صالحة للاستعمال مرة واحدة فقط. يمكنك مشاركة رابط البطاقة مع الشخص المستفيد."}</p>${nightCards.map((card, index) => `<article class="graduate-night-card" data-night-card="${esc(card.token || "")}" data-night-card-id="${esc(card.card_id)}"><div class="graduate-night-card-head"><strong>${isFrench(bridge) ? "Carte Scan" : "بطاقة Scan"} ${index + 1}</strong><span class="graduate-status ${card.used_at ? "used" : "active"}">${card.used_at ? (isFrench(bridge) ? "Utilisée" : "مستعملة") : isFrench(bridge) ? "Valide" : "صالحة"}</span></div><div class="graduate-night-card-meta"><b>${esc(isFrench(bridge) ? card.institution_name_fr || card.institution_name_ar || "" : card.institution_name_ar || card.institution_name_fr || "")} — ${esc(card.promotion_number || "")}</b><span>${esc(isFrench(bridge) ? card.venue_fr || card.venue_ar || "Lieu à préciser" : card.venue_ar || card.venue_fr || "لم يحدد المكان بعد")}</span><span>${esc(isFrench(bridge) ? card.beneficiary_name || "Bénéficiaire à définir" : card.beneficiary_name || "لم يحدد المستفيد بعد")}</span></div><div class="graduate-night-qr" data-night-qr="${esc(card.token || "")}"></div><div class="graduate-actions"><button class="btn btn-ghost btn-sm" data-night-edit="${esc(card.card_id)}" ${card.used_at ? "disabled" : ""}>${isFrench(bridge) ? "Modifier le bénéficiaire" : "تعديل المستفيد"}</button><button class="btn btn-primary btn-sm" data-night-share="${esc(card.card_id)}">${isFrench(bridge) ? "Partager le lien" : "مشاركة الرابط"}</button></div></article>`).join("")}</section>` : ""}${reportsHtml}
     </div>`;
     translateElement(bridge, root.querySelector(".graduate-content"));
     try {
       window.PromoMRInvoices?.mountSpace(bridge, root, acc, { paid: approved });
+    } catch (_) {}
+    try {
+      mountPushBox(bridge, root);
     } catch (_) {}
     root._graduateNotifCleanup?.();
     root._graduateNotifCleanup = subscribeGraduateNotifications(bridge, acc.user_id, (row) => {
@@ -2560,6 +2592,49 @@
     });
   }
   /** إرسال Push مقيَّد بدفعة الموقع الحالية (الخادم يتحقق من الصلاحية ويحصر المستلمين في هذه الدفعة). */
+  /** يربط هاتف الخريج بحسابه ويعرض زر تفعيل إشعارات الهاتف (Push) داخل بطاقة الإشعارات. */
+  async function mountPushBox(bridge, root) {
+    const card = root.querySelector("#graduateNotifCard");
+    if (!card || typeof bridge.pushDeviceState !== "function") return;
+    let box = card.querySelector("#graduatePushBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "graduatePushBox";
+      box.className = "graduate-staff-note";
+      card.querySelector("h4")?.insertAdjacentElement("afterend", box);
+    }
+    const fr = isFrench(bridge);
+    const draw = async () => {
+      let status = "error";
+      try {
+        status = await bridge.pushDeviceState();
+      } catch (_) {}
+      if (!box.isConnected) return;
+      if (status === "linked") {
+        box.innerHTML = fr
+          ? "🔔 Les notifications sont activées sur cet appareil : vous recevrez la confirmation de paiement et la facture."
+          : "🔔 إشعارات الهاتف مفعّلة على هذا الجهاز؛ ستصلك تنبيهات تأكيد الدفع والفاتورة فور صدورها.";
+      } else if (status === "denied") {
+        box.textContent = fr
+          ? "Les notifications sont bloquées pour ce site dans les réglages du navigateur. Autorisez-les puis rouvrez la page."
+          : "الإشعارات محظورة لهذا الموقع في إعدادات المتصفح. اسمح بها ثم أعد فتح الصفحة.";
+      } else if (status === "unsupported") {
+        box.textContent = fr
+          ? "Ce navigateur ne prend pas en charge les notifications push. Sur iPhone, ajoutez d’abord le site à l’écran d’accueil."
+          : "متصفحك لا يدعم إشعارات الهاتف. على آيفون أضف الموقع إلى الشاشة الرئيسية أولاً.";
+      } else {
+        box.innerHTML = `<p style="margin:0 0 8px">${fr ? "Activez les notifications pour recevoir immédiatement la confirmation de paiement et votre facture." : "فعّل إشعارات الهاتف لتصلك فوراً تنبيهات تأكيد الدفع والفاتورة."}</p><button type="button" class="btn btn-primary btn-sm" id="graduateEnablePush">${fr ? "Activer les notifications" : "تفعيل إشعارات الهاتف"}</button>`;
+        box.querySelector("#graduateEnablePush")?.addEventListener("click", async (event) => {
+          event.currentTarget.disabled = true;
+          try {
+            await bridge.enablePush();
+          } catch (_) {}
+          draw();
+        });
+      }
+    };
+    draw();
+  }
   async function postPromotionPush(bridge, extra) {
     try {
       const current = await session(bridge);
@@ -2852,5 +2927,6 @@
     esc,
     isFrench,
     sendGraduateStatusPush,
+    postPromotionPush,
   });
 })();

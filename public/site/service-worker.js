@@ -1,5 +1,5 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v16-invoices-names-print-20261214";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v17-fixes-20261215";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";

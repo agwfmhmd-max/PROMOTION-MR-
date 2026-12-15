@@ -22,6 +22,7 @@ type Body = {
   batch_id?: unknown;
   match_id?: unknown;
   report_id?: unknown;
+  invoice_id?: unknown;
 };
 type ReviewedRequest = {
   id: string;
@@ -63,6 +64,14 @@ async function selectRows<T>(
   });
   if (!response.ok) return null;
   return (await response.json()) as T[];
+}
+
+/** روابط الإشعارات المخزّنة نسبية (?graduate=1&invoice=…) ← تُحوَّل إلى رابط صفحة الموقع. */
+function notificationTarget(url: string | null | undefined): string | undefined {
+  const u = (url || "").trim();
+  if (!u) return undefined;
+  if (u.startsWith("?")) return `/site/index.html${u}`;
+  return u.startsWith("/") ? u : undefined;
 }
 
 type Built = { id?: string | null; title: string; body: string; lang: "fr" | "ar"; url?: string };
@@ -288,10 +297,14 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
               ? "photos_ready"
               : body.event === "report_published"
                 ? "report_published"
-                : "reviewed";
+                : body.event === "invoice_resent"
+                  ? "invoice_resent"
+                  : "reviewed";
         if (
           !UUID_RE.test(promotionId) ||
-          (event === "report_published"
+          (event === "invoice_resent"
+            ? !UUID_RE.test(String(body.invoice_id ?? "").trim())
+            : event === "report_published"
             ? !UUID_RE.test(reportId)
             : event === "photos_ready"
               ? !!batchId === !!matchId ||
@@ -306,6 +319,65 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
           serverEnv("SUPABASE_SERVICE_ROLE_KEY") ?? serverEnv("SUPABASE_SERVICE_KEY");
         if (!serviceKey) return json({ ok: false, error: "PUSH_SERVICE_UNAVAILABLE" }, 503);
         const headers = restHeaders(serviceKey);
+
+        /* ===== إعادة إرسال فاتورة ← جهاز الخريج (الصلاحية محمية بسياسة RLS لجدول الفواتير) ===== */
+        if (event === "invoice_resent") {
+          const invoiceId = String(body.invoice_id ?? "").trim();
+          const invoiceResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/payment_invoices?${new URLSearchParams({
+              select: "id,user_id,promotion_id,receipt_number",
+              id: `eq.${invoiceId}`,
+              promotion_id: `eq.${promotionId}`,
+              limit: "1",
+            }).toString()}`,
+            {
+              headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${auth.token}` },
+              cache: "no-store",
+            },
+          );
+          const invoice = invoiceResponse.ok
+            ? ((await invoiceResponse.json()) as Array<{ id: string; user_id: string | null }>)[0]
+            : null;
+          /* الخريج صاحب الفاتورة لا يستطيع تحفيز الإرسال لنفسه؛ المسؤولون فقط (RLS تسمح لهم بقراءتها) */
+          if (!invoice?.user_id || invoice.user_id === auth.caller.userId)
+            return json({ ok: false, error: "FORBIDDEN" }, 403);
+          const since = new Date(Date.now() - 10 * 60_000).toISOString();
+          const note = (
+            await selectRows<GraduateNotification>(
+              "graduate_notifications",
+              new URLSearchParams({
+                select: "id,title,body,url",
+                promotion_id: `eq.${promotionId}`,
+                user_id: `eq.${invoice.user_id}`,
+                url: `like.*invoice=${invoiceId}`,
+                created_at: `gte.${since}`,
+                order: "created_at.desc",
+                limit: "1",
+              }),
+              headers,
+            )
+          )?.[0];
+          if (!note) return json({ ok: false, error: "INVOICE_NOTIFICATION_NOT_FOUND" }, 404);
+          const subscriptions = await subscriptionsForUsers([invoice.user_id], promotionId, headers);
+          if (subscriptions === null)
+            return json({ ok: false, error: "PUSH_SUBSCRIPTIONS_UNAVAILABLE" }, 503);
+          return deliver(
+            request,
+            promotionId,
+            subscriptions,
+            headers,
+            (_subscription, french) => ({
+              id: note.id,
+              title: french ? "Copie de votre facture" : note.title,
+              body: french
+                ? "Votre facture de paiement est disponible. Ouvrez-la pour la consulter, la télécharger ou l’imprimer."
+                : note.body,
+              lang: french ? "fr" : "ar",
+              url: notificationTarget(note.url),
+            }),
+            "invoice-resent",
+          );
+        }
 
         /* ===== نشر تقرير مالي ← خريجو هذه الدفعة فقط ===== */
         if (event === "report_published") {
@@ -639,16 +711,17 @@ export const Route = createFileRoute("/api/public/push/graduate-status")({
             const approved = reviewed.status === "approved";
             return {
               id: notification.id,
+              url: notificationTarget(notification.url),
               title: approved
                 ? french
-                  ? "Adhésion approuvée"
-                  : "تم قبول الاشتراك"
+                  ? "Paiement confirmé — facture émise"
+                  : notification.title || "تم تأكيد الدفع وإصدار الفاتورة"
                 : french
                   ? "Mise à jour de votre adhésion"
                   : "تحديث طلب الاشتراك",
               body: approved
                 ? french
-                  ? "Votre paiement a été vérifié et votre adhésion est activée."
+                  ? "Votre paiement est confirmé et votre adhésion est activée. Votre facture est disponible dans votre espace diplômé."
                   : notification.body
                 : french
                   ? `Votre paiement a été refusé.${rejectedReason ? ` Motif : ${rejectedReason}` : ""}`
