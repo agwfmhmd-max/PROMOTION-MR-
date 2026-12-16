@@ -1,3 +1,4 @@
+// Developer: Mohamed Dah Agove
 import { createFileRoute } from "@tanstack/react-router";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/iscae-config";
 import { json, serverEnv } from "@/lib/iscae-server";
@@ -173,6 +174,12 @@ export const Route = createFileRoute("/api/public/graduate-signup")({
         if (originHost && !PLATFORM_HOSTS.has(originHost) && originHost !== allowedDomain)
           return noStore({ error: "لا يمكن إنشاء حساب من هذا النطاق." }, 403);
 
+        const signIn = () =>
+          fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+            method: "POST",
+            headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
         const created = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
           method: "POST",
           headers: adminHeaders,
@@ -187,32 +194,36 @@ export const Route = createFileRoute("/api/public/graduate-signup")({
           }),
         });
         const user = (await created.json().catch(() => ({}))) as AuthUser;
+        let reusedExisting = false;
+        let signedIn: Response;
         if (!created.ok || !user.id) {
           const detail = String(user.msg ?? user.message ?? "");
           const exists =
             created.status === 422 ||
             /already|registered|exists/i.test(detail + (user.error_code ?? ""));
-          return noStore(
-            {
-              error: exists
-                ? "هذا البريد مسجّل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد."
-                : "تعذر إنشاء الحساب حالياً. أعد المحاولة لاحقاً.",
-            },
-            exists ? 409 : 500,
-          );
+          if (!exists) return noStore({ error: "تعذر إنشاء الحساب حالياً. أعد المحاولة لاحقاً." }, 500);
+          /* نفس البريد لشخص مسؤول (رئيس دفعة/مشرف/مالية): يُربط حساب الخريج بنفس المستخدم
+             بشرط إثبات ملكية الحساب بكلمة مروره الحالية، دون إنشاء مستخدم جديد. */
+          signedIn = await signIn();
+          if (!signedIn.ok)
+            return noStore(
+              {
+                error:
+                  "هذا البريد مسجّل مسبقاً. لإضافة مساحة الخريج إلى نفس الحساب أدخل كلمة المرور الحالية لهذا البريد نفسها.",
+              },
+              409,
+            );
+          reusedExisting = true;
+        } else {
+          signedIn = await signIn();
         }
-
-        const signedIn = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-          method: "POST",
-          headers: { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        });
         const session = (await signedIn.json().catch(() => ({}))) as AuthSession;
         if (!signedIn.ok || !session.access_token || !session.refresh_token) {
-          await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
-            method: "DELETE",
-            headers: adminHeaders,
-          }).catch(() => null);
+          if (!reusedExisting && user.id)
+            await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+              method: "DELETE",
+              headers: adminHeaders,
+            }).catch(() => null);
           return noStore({ error: "تعذر بدء الجلسة بعد إنشاء الحساب. أعد المحاولة." }, 502);
         }
         return noStore({

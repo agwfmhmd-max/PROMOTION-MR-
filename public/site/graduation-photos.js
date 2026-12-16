@@ -1,3 +1,4 @@
+// Developer: Mohamed Dah Agove
 (() => {
   "use strict";
 
@@ -653,6 +654,8 @@
               "Un seul visage net doit apparaître dans le cadre.",
             ),
           );
+        const qualityProblem = assessReferenceQuality(bridge, video, detections[0]);
+        if (qualityProblem) throw new Error(qualityProblem);
         const descriptor = Array.from(detections[0].descriptor);
         if (descriptor.length !== 128 || descriptor.some((value) => !Number.isFinite(value)))
           throw new Error("INVALID_FACE_TEMPLATE");
@@ -751,6 +754,120 @@
       : types[ext] || "";
   }
 
+  /* كشف أعمق للوجوه: تمريرة كاملة بدقة أعلى + مقاطع متداخلة مكبّرة لالتقاط الوجوه الصغيرة،
+     ثم إزالة التكرار (IoU) مع استبعاد الوجوه المقطوعة عند حواف المقاطع. */
+  const DEEP_MIN_SCORE = 0.55;
+  function boxIou(a, b) {
+    const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+    const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+    const union = a.w * a.h + b.w * b.h - inter;
+    return union > 0 ? inter / union : 0;
+  }
+  async function detectFacesDeep(image) {
+    const W = image.naturalWidth, H = image.naturalHeight;
+    const found = [];
+    const run = async (source, ox, oy, scale, clip) => {
+      const results = await window.faceapi
+        .detectAllFaces(
+          source,
+          new window.faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: DEEP_MIN_SCORE }),
+        )
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+      for (const r of results) {
+        if (r.detection.score < DEEP_MIN_SCORE) continue;
+        const b = r.detection.box;
+        if (clip) {
+          const m = 3;
+          if (
+            (clip.left && b.x < m) || (clip.top && b.y < m) ||
+            (clip.right && b.x + b.width > clip.cw - m) || (clip.bottom && b.y + b.height > clip.ch - m)
+          ) continue;
+        }
+        found.push({
+          score: r.detection.score,
+          x: ox + b.x / scale, y: oy + b.y / scale, w: b.width / scale, h: b.height / scale,
+          descriptor: Array.from(r.descriptor),
+        });
+      }
+    };
+    await run(image, 0, 0, 1, null);
+    if (Math.max(W, H) > 1200) {
+      const cols = W > 3200 ? 3 : 2, rows = H > 3200 ? 3 : 2;
+      const tw = W / (cols - (cols - 1) * 0.25), th = H / (rows - (rows - 1) * 0.25);
+      for (let r = 0; r < rows; r++)
+        for (let c = 0; c < cols; c++) {
+          const ox = Math.min(W - tw, c * tw * 0.75), oy = Math.min(H - th, r * th * 0.75);
+          const scale = Math.min(2, 1100 / Math.max(tw, th));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(tw * scale);
+          canvas.height = Math.round(th * scale);
+          canvas.getContext("2d").drawImage(image, ox, oy, tw, th, 0, 0, canvas.width, canvas.height);
+          await run(canvas, ox, oy, scale, {
+            left: c > 0, top: r > 0, right: c < cols - 1, bottom: r < rows - 1,
+            cw: canvas.width, ch: canvas.height,
+          });
+          canvas.width = canvas.height = 0;
+        }
+    }
+    found.sort((a, b) => b.score - a.score);
+    const kept = [];
+    for (const f of found)
+      if (!kept.some((k) => boxIou(k, f) > 0.3)) kept.push(f);
+    return kept.map((f) => f.descriptor);
+  }
+
+  /* بند 3: فحص جودة صورة المرجع (حجم، مركزية، مواجهة، عينان مفتوحتان، إضاءة، وضوح). */
+  function assessReferenceQuality(bridge, source, detection) {
+    const sw = source.videoWidth || source.naturalWidth || source.width || 0;
+    const sh = source.videoHeight || source.naturalHeight || source.height || 0;
+    const box = detection.detection.box;
+    const fail = (ar, fr) => tr(bridge, ar, fr);
+    if (detection.detection.score < 0.8)
+      return fail("الوجه غير واضح بما يكفي. حسّن الإضاءة وأعد المحاولة.", "Visage insuffisamment net. Améliorez l’éclairage et réessayez.");
+    if (box.width < sw * 0.22 || box.height < sh * 0.22)
+      return fail("الوجه صغير جداً. قرّب الكاميرا حتى يملأ وجهك الإطار.", "Visage trop petit. Rapprochez-vous de la caméra.");
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    if (cx < sw * 0.2 || cx > sw * 0.8 || cy < sh * 0.15 || cy > sh * 0.85)
+      return fail("ضع وجهك في وسط الإطار.", "Centrez votre visage dans le cadre.");
+    const p = detection.landmarks.positions;
+    const span = p[16].x - p[0].x;
+    const ratio = span > 0 ? (p[30].x - p[0].x) / span : 0;
+    if (ratio < 0.38 || ratio > 0.62)
+      return fail("انظر مباشرةً إلى الكاميرا دون ميلان أو التفات.", "Regardez droit vers la caméra, sans tourner la tête.");
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const ear = (i) => (dist(p[i + 1], p[i + 5]) + dist(p[i + 2], p[i + 4])) / (2 * dist(p[i], p[i + 3]) || 1);
+    if (ear(36) < 0.17 || ear(42) < 0.17)
+      return fail("افتح عينيك جيداً وأعد الالتقاط.", "Ouvrez bien les yeux et réessayez.");
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 96;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(source, Math.max(0, box.x), Math.max(0, box.y), box.width, box.height, 0, 0, 96, 96);
+      const px = ctx.getImageData(0, 0, 96, 96).data;
+      const lum = new Float32Array(96 * 96);
+      let sum = 0;
+      for (let i = 0; i < lum.length; i++) {
+        lum[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+        sum += lum[i];
+      }
+      const mean = sum / lum.length;
+      if (mean < 55 || mean > 215)
+        return fail(mean < 55 ? "الإضاءة ضعيفة جداً." : "الإضاءة قوية جداً.", mean < 55 ? "Éclairage trop faible." : "Éclairage trop fort.");
+      let acc = 0, acc2 = 0, n = 0;
+      for (let y = 1; y < 95; y++)
+        for (let x = 1; x < 95; x++) {
+          const i = y * 96 + x;
+          const l = lum[i - 1] + lum[i + 1] + lum[i - 96] + lum[i + 96] - 4 * lum[i];
+          acc += l; acc2 += l * l; n++;
+        }
+      if (acc2 / n - (acc / n) ** 2 < 40)
+        return fail("الصورة ضبابية. ثبّت الهاتف وأعد المحاولة.", "Image floue. Stabilisez l’appareil et réessayez.");
+    } catch (_) {}
+    return "";
+  }
+
   async function describePhoto(file) {
     await loadFaceModels();
     const sourceUrl = URL.createObjectURL(file);
@@ -768,17 +885,8 @@
         image.naturalHeight > 30000
       )
         throw new Error("INVALID_IMAGE_DIMENSIONS");
-      const detections = await window.faceapi
-        .detectAllFaces(
-          image,
-          new window.faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.55 }),
-        )
-        .withFaceLandmarks()
-        .withFaceDescriptors();
-      if (detections.length > 50) throw new Error("TOO_MANY_FACES_IN_IMAGE");
-      const faces = detections
-        .filter((d) => d.detection.score >= 0.55)
-        .map((d) => Array.from(d.descriptor));
+      const faces = await detectFacesDeep(image);
+      if (faces.length > 50) throw new Error("TOO_MANY_FACES_IN_IMAGE");
       return { width: image.naturalWidth, height: image.naturalHeight, faces };
     } finally {
       URL.revokeObjectURL(sourceUrl);
@@ -1326,8 +1434,8 @@
             bridge,
             tr(
               bridge,
-              "عدد الصور المختارة غير مسموح؛ اختر مجموعة أصغر.",
-              "Le nombre de photos sélectionnées n’est pas autorisé ; choisissez un groupe plus petit.",
+              "يجب اختيار ما بين صورة واحدة و500 صورة.",
+              "Choisissez entre 1 et 500 photos.",
             ),
             "err",
           );

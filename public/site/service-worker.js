@@ -1,5 +1,5 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v21-finance-review-no-category-card-20261216";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v23-deep-face-detection-quality-20261216";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";

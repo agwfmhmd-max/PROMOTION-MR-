@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Developer: Mohamed Dah Agove -->
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><title>اختبار ألبوم صور التخرج</title></head>
 <body>
@@ -167,7 +168,48 @@
         constructor() { this.naturalWidth = 128; this.naturalHeight = 128; }
         set src(value) { this._src = value; setTimeout(() => this.onload?.(), 0); }
       };
-      const detectedFaces = [{ detection: { score: 0.99 }, descriptor: Array(128).fill(0.1) }];
+      const nativeGetContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (...args) {
+        const context = nativeGetContext.apply(this, args);
+        if (!context || this.width !== 96 || this.height !== 96) return context;
+        const nativeGetImageData = context.getImageData.bind(context);
+        context.getImageData = (...imageArgs) => {
+          const imageData = nativeGetImageData(...imageArgs);
+          for (let y = 0; y < imageData.height; y++) {
+            for (let x = 0; x < imageData.width; x++) {
+              const offset = (y * imageData.width + x) * 4;
+              const value = 100 + ((x * 31 + y * 47 + x * y * 13) % 100);
+              imageData.data[offset] = value;
+              imageData.data[offset + 1] = value;
+              imageData.data[offset + 2] = value;
+              imageData.data[offset + 3] = 255;
+            }
+          }
+          return imageData;
+        };
+        return context;
+      };
+      const faceLandmarks = Array.from({ length: 68 }, () => ({ x: 50, y: 50 }));
+      Object.assign(faceLandmarks[0], { x: 30, y: 45 });
+      Object.assign(faceLandmarks[16], { x: 70, y: 45 });
+      Object.assign(faceLandmarks[30], { x: 50, y: 60 });
+      Object.assign(faceLandmarks[36], { x: 35, y: 45 });
+      Object.assign(faceLandmarks[37], { x: 38, y: 40 });
+      Object.assign(faceLandmarks[38], { x: 42, y: 40 });
+      Object.assign(faceLandmarks[39], { x: 45, y: 45 });
+      Object.assign(faceLandmarks[40], { x: 42, y: 50 });
+      Object.assign(faceLandmarks[41], { x: 38, y: 50 });
+      Object.assign(faceLandmarks[42], { x: 55, y: 45 });
+      Object.assign(faceLandmarks[43], { x: 58, y: 40 });
+      Object.assign(faceLandmarks[44], { x: 62, y: 40 });
+      Object.assign(faceLandmarks[45], { x: 65, y: 45 });
+      Object.assign(faceLandmarks[46], { x: 62, y: 50 });
+      Object.assign(faceLandmarks[47], { x: 58, y: 50 });
+      const detectedFaces = [{
+        detection: { score: 0.99, box: { x: 20, y: 15, width: 80, height: 90 } },
+        landmarks: { positions: faceLandmarks },
+        descriptor: Array(128).fill(0.1),
+      }];
       const faceNet = { async loadFromUri() {} };
       window.faceapi = {
         nets: { tinyFaceDetector: faceNet, faceLandmark68Net: faceNet, faceRecognitionNet: faceNet },
@@ -280,6 +322,8 @@
             const consent = document.querySelector('#graduationFaceConsent');
             consent.checked = true; consent.dispatchEvent(new Event('change', { bubbles: true }));
             const video = document.querySelector('#graduationFaceVideo');
+            Object.defineProperty(video, 'videoWidth', { configurable: true, value: 128 });
+            Object.defineProperty(video, 'videoHeight', { configurable: true, value: 128 });
             Object.defineProperty(video, 'srcObject', { configurable: true, get() { return this.__mockStream; }, set(value) { this.__mockStream = value; } });
             video.play = async () => {};
             cameraStart.click();
