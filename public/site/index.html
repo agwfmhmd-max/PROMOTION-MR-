@@ -994,6 +994,7 @@ html.dark .search-hint.err{color:#fda4af}
 :root{--muted:#536178}
 html.dark{--muted:#a3b1c6}
 html.dark .brand-text span,html.dark .cd-box b,html.dark .ended,html.dark .mini b,html.dark .search-field .hash{color:var(--primary-soft)}
+html.dark .gcard-phone svg,html.dark .gcard-phone:hover,html.dark .promo-card .pc-link{color:var(--primary-soft)}
 html.dark .spec-card-num{color:color-mix(in oklab,var(--card-color) 45%,#fff)}
 html.dark .spec-card .badge{color:color-mix(in oklab,var(--card-color) 45%,#fff)!important}
 .finder-hint{margin:12px 0 22px}
@@ -1687,7 +1688,6 @@ const I18N = {
   stat_specialty:{ar:"تخصص",fr:"Spécialités"},
   stat_cat_ab:{ar:"فئة A + B",fr:"Catégorie A + B"},
   stat_cat_cd:{ar:"فئة C + D",fr:"Catégorie C + D"},
-  stat_unassigned:{ar:"بلا فئة حتى الآن",fr:"Sans catégorie pour l’instant"},
   events_title:{ar:"فعاليات الدفعة",fr:"Événements de la promotion"},
   events_subtitle:{ar:"احتفالات تكريم خريجي {promo}",fr:"Célébrations en l'honneur des diplômés de {promo}"},
   event_graduation:{ar:"حفل التخرج",fr:"Cérémonie de remise des diplômes"},
@@ -3195,8 +3195,6 @@ function renderStats() {
     Object.assign(cats, assignedCategoryCounts(state.students, state.students.length));
     countBySpecialty = studentCountsBySpecialty();
   }
-  const serverUnassigned = state.publicSummary && state.publicSummary.unassigned !== undefined && state.publicSummary.unassigned !== null ? Number(state.publicSummary.unassigned) : null;
-  const unassigned = serverUnassigned !== null && isFinite(serverUnassigned) ? Math.max(0, serverUnassigned) : Math.max(0, total - (Number(cats.A) || 0) - (Number(cats.B) || 0) - (Number(cats.C) || 0) - (Number(cats.D) || 0));
   const specialtyCounts = state.specialties.map(sp => displaySpecialtyCount(sp.id, countBySpecialty));
 
   $("#statsGrid").innerHTML = `
@@ -3204,7 +3202,7 @@ function renderStats() {
     ${statCard("c-emerald", specs, t("stat_specialty"), iconBook)}
     ${categoryStatsVisible() ? `
       ${["A","B","C","D"].filter(categoryVisible).map((cat) => statCard({ A: "c-indigo", B: "c-emerald", C: "c-amber", D: "c-violet" }[cat], cats[cat], `${t("kpi_cat_prefix")}${cat}`, iconStar)).join("")}
-      ${unassigned ? statCard("c-neutral", unassigned, t("stat_unassigned"), iconUsers) : ""}` : ""}
+      ` : ""}
   `;
 
   const maxCount = Math.max(...specialtyCounts, 1);
@@ -6259,7 +6257,7 @@ async function loadVapidPublicKey() {
 }
 
 const NOTIF_DEVICE_KEY = "iscae-notif-device";
-const notifState = { on: false, busy: false, userEnabled: false };
+const notifState = { on: false, busy: false, userEnabled: false, pending: false };
 const NOTIF_ENABLED_KEY = "promo-notif-enabled:";
 function notifEnabledFlagKey() { try { return NOTIF_ENABLED_KEY + (tenantOn() ? TENANT.id : "main"); } catch (e) { return NOTIF_ENABLED_KEY + "main"; } }
 /** المصدر الوحيد لحالة «تم التفعيل»: يخفي الشريط فوراً ولا يمكن لأي تهيئة متأخرة أن تعيده. */
@@ -6356,7 +6354,7 @@ function refreshNotifButton() {
     const denied = ("Notification" in window) && Notification.permission === "denied";
     let flagged = false;
     try { flagged = localStorage.getItem(notifEnabledFlagKey()) === "1" && (!("Notification" in window) || Notification.permission === "granted"); } catch (e) {}
-    const show = (pushSupported() || realtimeNotifSupported()) && !notifState.on && !notifState.userEnabled && !flagged && !notifBannerDismissed && !denied;
+    const show = (pushSupported() || realtimeNotifSupported()) && !notifState.on && !notifState.pending && !notifState.userEnabled && !flagged && !notifBannerDismissed && !denied;
     banner.classList.toggle("hidden", !show);
     const ti = $("#nbTitle"), tx = $("#nbText"), be = $("#nbEnable"), bc = $("#nbClose");
     if (ti) ti.textContent = t("notif_banner_title");
@@ -6383,22 +6381,25 @@ async function enablePush() {
     return;
   }
   notifState.busy = true;
+  /* يختفي الشريط فور الضغط ولا يعود إلا إذا فشل التفعيل ليستطيع المستخدم إعادة المحاولة */
+  notifState.pending = true;
+  try { refreshNotifButton(); } catch (e) {}
   try {
-    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    const perm = Notification.permission === "granted" ? "granted" : await withTimeout(Notification.requestPermission(), 120000, "PERMISSION_TIMEOUT");
     if (perm !== "granted") { toast(t("err_notif_denied"), "err"); return; }
 
-    const reg = await swRegistration();
+    const reg = await withTimeout(swRegistration(), 10000, "SW_TIMEOUT");
     if (!reg || !reg.pushManager) {
       if (enableRealtimeNotificationsFallback()) return;
       toast(t("err_notif_unsupported"), "err");
       return;
     }
 
-    let sub = await reg.pushManager.getSubscription();
+    let sub = await withTimeout(reg.pushManager.getSubscription(), 8000, "SUB_TIMEOUT");
     if (!sub) {
       sub = await withTimeout(reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey())
+        applicationServerKey: urlBase64ToUint8Array(await withTimeout(loadVapidPublicKey(), 10000, "VAPID_TIMEOUT"))
       }), 20000, "PUSH_SUBSCRIBE_TIMEOUT");
     }
 
@@ -6417,10 +6418,13 @@ async function enablePush() {
     toast(t("msg_notif_enabled"));
   } catch (err) {
     console.error("[Push] enable failed:", err);
+    /* متصفحات مثل Brave قد تحجب خدمة Push فيتعذّر الاشتراك: نتحوّل للتنبيهات الفورية داخل الموقع */
     if (enableRealtimeNotificationsFallback()) return;
-    toast(err && err.message ? err.message : t("err_notif_generic"), "err");
+    toast(err && err.message && !/TIMEOUT/.test(err.message) ? err.message : t("err_notif_generic"), "err");
   } finally {
     notifState.busy = false;
+    notifState.pending = false;
+    try { refreshNotifButton(); } catch (e) {}
   }
 }
 

@@ -22,10 +22,7 @@ test("a single function marks notifications enabled and hides the banner", () =>
 });
 
 test("category visibility fails closed and is not written by the general settings form", () => {
-  const categoryFn = html.match(/function categoryVisible\(category\) \{([\s\S]*?)\n\}/);
-  assert.ok(categoryFn);
-  assert.match(categoryFn[1], /show_category_\$\{String\(category/);
-  assert.match(categoryFn[1], /=== true/);
+  assert.match(html, /show_category_\$\{String\(category \|\| ''\)\.toLowerCase\(\)\}`\] === true/);
   assert.ok(!/show_category_a: !!f\.show_category_a,/.test(html));
   assert.match(mig, /guard_settings_category_visibility/);
 });

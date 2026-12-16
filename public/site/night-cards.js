@@ -866,6 +866,29 @@
       nbBtn.disabled = true;
       nbBtn.style.opacity = ".7";
     }
+    /* مهلة لكل خطوة حتى لا يعلق الزر إن حجب المتصفح خدمة Push (مثل Brave) */
+    var tmo = function (p, ms) {
+      return new Promise(function (res, rej) {
+        var timer = setTimeout(function () {
+          rej(new Error("TIMEOUT"));
+        }, ms);
+        Promise.resolve(p).then(
+          function (v) {
+            clearTimeout(timer);
+            res(v);
+          },
+          function (e) {
+            clearTimeout(timer);
+            rej(e);
+          },
+        );
+      });
+    };
+    /* يختفي الشريط فور الضغط ولا يعود إلا عند الفشل */
+    notifState.pending = true;
+    try {
+      if (typeof refreshNotifButton === "function") refreshNotifButton();
+    } catch (e) {}
     var fallback = function () {
       try {
         if (typeof enableRealtimeNotificationsFallback === "function")
@@ -900,7 +923,7 @@
         return;
       }
       var perm =
-        Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+        Notification.permission === "granted" ? "granted" : await tmo(Notification.requestPermission(), 120000);
       if (perm !== "granted") {
         fallback();
         helpModal(
@@ -911,13 +934,13 @@
         );
         return;
       }
-      var reg = await activeReg(),
-        sub = await reg.pushManager.getSubscription();
+      var reg = await tmo(activeReg(), 18000),
+        sub = await tmo(reg.pushManager.getSubscription(), 8000);
       if (!sub)
         sub = await Promise.race([
           reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(await loadVapidPublicKey()),
+            applicationServerKey: urlBase64ToUint8Array(await tmo(loadVapidPublicKey(), 10000)),
           }),
           new Promise(function (_, rej) {
             setTimeout(function () {
@@ -934,7 +957,7 @@
         p_lang: state.lang,
       };
       if (tenantOn()) args.p_promo = TENANT.id;
-      var r = await dbc().rpc("save_push_subscription", args);
+      var r = await tmo(dbc().rpc("save_push_subscription", args), 15000);
       if (r.error) throw r.error;
       try {
         if (typeof notifMarkEnabled === "function") notifMarkEnabled();
@@ -961,6 +984,10 @@
       );
     } finally {
       notifState.busy = false;
+      notifState.pending = false;
+      try {
+        if (typeof refreshNotifButton === "function") refreshNotifButton();
+      } catch (e) {}
       if (nbBtn) {
         nbBtn.disabled = false;
         nbBtn.style.opacity = "";
