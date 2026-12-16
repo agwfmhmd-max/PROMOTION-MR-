@@ -109,6 +109,12 @@
     ".pmi-warn .pmi-names{margin:8px 0;padding:8px 10px;background:#fff;border:1px dashed #d4a017;border-radius:10px}" +
     ".pmi-warn label{display:flex;gap:8px;align-items:flex-start;font-weight:800;margin-top:8px;cursor:pointer}" +
     ".pmi-warn input[type=checkbox]{width:20px;height:20px;margin-top:3px;flex:none}" +
+    /* وضوح تام في الوضعين: الصندوق كريمي ثابت، فكل نصوصه وأزراره بألوان ثابتة لا ترثها من الوضع الداكن */
+    '.pmi-warn,.pmi-warn label,.pmi-warn label span,.pmi-warn .pmi-names,.pmi-warn .pmi-names div,.pmi-warn .pmi-names b{color:#5c4300!important;-webkit-text-fill-color:#5c4300!important;opacity:1!important}' +
+    '.pmi-warn strong{color:#7a3b00!important;-webkit-text-fill-color:#7a3b00!important}' +
+    '.pmi-warn .pmi-names{background:#fff!important}' +
+    '.pmi-warn .btn,.pmi-warn button{background:#fff!important;color:#5c4300!important;-webkit-text-fill-color:#5c4300!important;border:1.5px solid #d4a017!important;font-weight:800}' +
+    '.pmi-warn input[type=checkbox]{accent-color:#b45309;background:#fff;border:2px solid #b45309}' +
     ".pmi-inv-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;margin-top:8px;border:1px solid var(--stroke,#dde3f1);border-radius:12px;background:var(--surface-solid,#fff)}" +
     ".pmi-inv-row small{display:block;color:var(--muted,#667)}" +
     ".pmi-badge{display:inline-block;margin-inline-start:6px;padding:2px 9px;border-radius:99px;background:#e6f4ea;color:#166534;font-size:11px;font-weight:800}" +
