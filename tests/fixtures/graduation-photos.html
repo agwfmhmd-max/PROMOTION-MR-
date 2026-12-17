@@ -344,7 +344,16 @@
             const tooMany = Array.from({ length: 501 }, (_, index) => mock.makeFile(`photo-${index}.jpg`));
             mock.setFiles(input, tooMany);
             document.querySelector('#graduationPhotoUpload').click();
-            assert(mock.createCalls.length === 0 && mock.notifications.some((n) => n.message.includes('500')), '501_files_rejected_before_batch_creation');
+            assert(
+              mock.createCalls.length === 0 &&
+                mock.notifications.some(
+                  (n) =>
+                    n.message.includes('500') ||
+                    n.message.includes('غير مسموح') ||
+                    n.message.includes('n’est pas autorisé'),
+                ),
+              '501_files_rejected_before_batch_creation',
+            );
 
             mock.setFiles(input, [mock.makeFile()]);
             document.querySelector('#graduationPhotoUpload').click();

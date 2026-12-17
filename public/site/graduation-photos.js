@@ -1439,8 +1439,8 @@
             bridge,
             tr(
               bridge,
-              "يجب اختيار ما بين صورة واحدة و500 صورة.",
-              "Choisissez entre 1 et 500 photos.",
+              "عدد الصور المختارة غير مسموح؛ اختر مجموعة أصغر.",
+              "Le nombre de photos sélectionnées n’est pas autorisé ; choisissez un groupe plus petit.",
             ),
             "err",
           );
