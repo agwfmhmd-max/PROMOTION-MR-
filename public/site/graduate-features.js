@@ -1210,6 +1210,11 @@
     );
   }
   async function qrScannerModal(bridge, onToken) {
+    if (!window.Html5Qrcode && window.__pmLoadScript) {
+      try {
+        await window.__pmLoadScript(window.__pmLibs.qr);
+      } catch (_) {}
+    }
     if (!window.Html5Qrcode)
       return notify(bridge, "تعذر تحميل مكتبة قراءة QR. استخدم الإدخال اليدوي.", "err");
     const root = modal(

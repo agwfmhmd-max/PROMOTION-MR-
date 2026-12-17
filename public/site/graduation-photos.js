@@ -406,6 +406,11 @@
   }
 
   async function loadFaceModels() {
+    if (!window.faceapi && window.__pmLoadScript) {
+      try {
+        await window.__pmLoadScript(window.__pmLibs.face);
+      } catch (_) {}
+    }
     if (!window.faceapi) throw new Error("FACE_LIBRARY_UNAVAILABLE");
     if (!modelsPromise)
       modelsPromise = Promise.all([

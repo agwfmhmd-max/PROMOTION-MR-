@@ -76,11 +76,17 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="preconnect" href="https://httwzwtyjucqtjpjsvuh.supabase.co" crossorigin />
 <link rel="dns-prefetch" href="https://unpkg.com" />
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet" />
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Almarai:wght@300;400;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet" /></noscript>
+<script>
+/* تحميل المكتبات الثقيلة عند الحاجة فقط (xlsx ≈ 900KB، html5-qrcode، face-api ≈ 1.3MB) بدل تحميلها مع كل زيارة */
+window.__pmLibs={xlsx:"https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",qr:"https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js",face:"/site/vendor/face-api.js"};
+window.__pmLoadScript=(function(){var m=new Map();return function(src){if(m.has(src))return m.get(src);var p=new Promise(function(res,rej){var s=document.createElement("script");s.src=src;s.async=true;s.onload=function(){res()};s.onerror=function(){m.delete(src);rej(new Error("SCRIPT_LOAD_FAILED:"+src))};document.head.appendChild(s)});m.set(src,p);return p}})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/site/cloudinary-media.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
+
   <script src="/site/qrcode.min.js"></script>
 <style>
 /* ==========================================================================
@@ -1613,7 +1619,7 @@ function mergeStudentWithLocalFresh(st) {
   if (!local) return st;
   /* بعض دوال SQL القديمة search_student لا تُرجع certificate_name.
      لذلك نأخذ بيانات البحث/التخصص من الدالة، ونكملها بأعمدة students الكاملة المحمّلة بـ select(*). */
-  return { ...local, ...st, certificate_name: rawCertName(local), sash_name: sashName(local) || sashName(st) };
+  return { ...local, ...st, display_rank: Number(st.order_index) > 0 ? Number(st.order_index) : null, certificate_name: rawCertName(local), sash_name: sashName(local) || sashName(st) };
 }
 async function completeCachedSearchStudent(st) {
   if (!st || !state.publicCacheActive || state.students.length) return mergeStudentWithLocalFresh(st);
@@ -1624,7 +1630,7 @@ async function completeCachedSearchStudent(st) {
     const { data, error } = await query.maybeSingle();
     if (error || !data) return st;
     await signStudentPhotos([data]);
-    return { ...data, ...st, certificate_name: rawCertName(data), sash_name: sashName(data) || sashName(st) };
+    return { ...data, ...st, display_rank: Number(st.order_index) > 0 ? Number(st.order_index) : null, certificate_name: rawCertName(data), sash_name: sashName(data) || sashName(st) };
   } catch (error) { console.warn("[Search] cached-launch profile hydration failed", error); return st; }
 }
 const isSuper = () => state.me?.role === "super_admin";          // رئيس دفعة (أو المشرف العام) — صلاحيات المشرف الرئيسي داخل الدفعة
@@ -2729,6 +2735,8 @@ function displayRankOf(student) {
   const base = paymentOrderOf(student);
   if (base === null) return null;
   if ((state.specialties || []).length <= 1) return base;
+  const rpcRank = Number(student?.display_rank);
+  if (Number.isInteger(rpcRank) && rpcRank > 0) return rpcRank;   /* من search_student: ترتيب التخصص حين لا يكون كامل الكشف محمّلاً */
   const r = specialtyRankMap().get(student.id);
   return r === undefined ? base : r;
 }
@@ -2954,6 +2962,31 @@ async function loadPublicData() {
     ]);
     applyBranding(); renderStats(); renderEvents(); state.publicLoaded = true;
     return;
+  }
+  /* زائر عادي بلا جلسة: لا حاجة لتنزيل كل صفوف الطلاب؛ الإحصاءات من RPC والبحث عبر search_student.
+     هذا يخفّف الحمل كثيراً عند الضغط، ويفتح الصفحة فوراً مهما كان عدد الخريجين. المشرفون والخريجون المسجَّلون يحمّلون الكشف الكامل كما كان. */
+  if (!state.session && tenantOn()) {
+    try {
+      const [sp, se, summary] = await Promise.all([
+        db.from("specialties").select("*").order("created_at"),
+        legacyId(db.from("settings").select("*")).maybeSingle(),
+        db.rpc("public_graduate_roster_stats", { _promotion_id: TENANT.id })
+      ]);
+      if (!sp.error && !se.error && !summary.error && summary.data) {
+        state.specialties = sp.data || [];
+        state.settings = se.data || { cat_a_limit: 100, cat_b_limit: 100, cat_c_limit: 150, graduation_date: null, night_party_date: null, theme_preset: DEFAULT_PALETTE };
+        state.categoryVisibilityPending = false;
+        state.students = []; state.publicSummary = summary.data; state.publicCacheActive = true;
+        applyStartupPalette();
+        await Promise.all([
+          loadPromotion().catch(error => console.warn("load promotion", error)),
+          loadCeremonies()
+        ]);
+        state.publicLoaded = true;
+        await writePublicLaunchSnapshot(makePublicLaunchSnapshot());
+        return;
+      }
+    } catch (error) { console.warn("[Public lite] falling back to the full load", error); }
   }
   state.publicSummary = null;
   const [sp, st, se, summary] = await Promise.all([
@@ -5093,8 +5126,9 @@ function drawStatsBody(r, daily, totals, err) {
       ${logRows.length > s.logLimit ? `<button class="btn btn-ghost btn-sm" id="stMore" style="margin-top:10px">${t("st_show_more")}</button>` : ""}</div>`;
   mountCharts(); watchStatsResize();
   const more = $("#stMore"); if (more) more.onclick = () => { s.logLimit += 100; drawStatsBody(r, daily, totals, err); };
-  const xl = $("#stXlsx"); if (xl) xl.onclick = () => {
+  const xl = $("#stXlsx"); if (xl) xl.onclick = async () => {
     if (!logRows.length) return toast(t("toast_no_export_data"), "info");
+    if (!(await ensureXLSX())) return;
     const ws = XLSX.utils.json_to_sheet(logRows.map(x => ({ [t("st_datetime")]: fmtDT(x.created_at), [t("th_specialty")]: specName(x.specialty_id), [t("th_full_name")]: x.full_name, [t("th_reg_number")]: x.registration_number, [t("st_registered_by")]: registrarName(x.created_by) })));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Inscriptions"); XLSX.writeFile(wb, `${promoInstitutionShort()}-${state.promo.number}-stats-${dayKey(new Date())}.xlsx`); toast(t("toast_excel_downloaded"));
   };
@@ -5154,7 +5188,14 @@ function exportCSV(specId, label) {
   toast(t("toast_csv_downloaded"));
 }
 
-function exportExcel(specId, label) {
+async function ensureXLSX() {
+  if (window.XLSX) return true;
+  try { await window.__pmLoadScript(window.__pmLibs.xlsx); } catch (e) { /* يُعالَج أدناه */ }
+  if (!window.XLSX) { toast(t("toast_db_error"), "err"); return false; }
+  return true;
+}
+async function exportExcel(specId, label) {
+  if (!(await ensureXLSX())) return;
   const rows = exportRows(specId);
   if (!rows.length) return toast(t("toast_no_export_data"), "info");
   const ws = XLSX.utils.json_to_sheet(rows);
@@ -5261,7 +5302,8 @@ function namesListLabel(specId) {
   return specId === "all" ? t("nl_all_specs") : specName(specId);
 }
 
-function exportNamesExcel(kind, specId, paidOnly) {
+async function exportNamesExcel(kind, specId, paidOnly) {
+  if (!(await ensureXLSX())) return;
   const d = namesListData(kind, specId, paidOnly);
   if (!d.rows.length) return toast(t("toast_no_export_data"), "info");
   const aoa = [[`${brandName()} — ${d.title}`], [`${t("nl_spec")}: ${namesListLabel(specId)}`], [], d.head].concat(d.rows);
@@ -6490,9 +6532,16 @@ function toggleNotifications() {
 }
 
 /** \u0625\u0634\u0639\u0627\u0631 \u062f\u0627\u062e\u0644\u064a \u0641\u0648\u0631\u064a \u0639\u0646\u062f\u0645\u0627 \u064a\u0643\u0648\u0646 \u0627\u0644\u0645\u0648\u0642\u0639 \u0645\u0641\u062a\u0648\u062d\u0627\u064b */
+let notifRtDeferTimer = null, realtimeAuthPromise = Promise.resolve(), notifPollNow = null;
 function subscribeNotifRealtime() {
+  if (notifRealtimeChannel || notifPollingTimer || notifRtDeferTimer) return;
+  /* تُفتح القناة بعد أول عرض وبفارق عشوائي حتى لا تتزامن آلاف الاتصالات عند الذروة */
+  notifRtDeferTimer = setTimeout(() => { notifRtDeferTimer = null; realtimeAuthPromise.then(openNotifRealtime); }, 4000 + Math.floor(Math.random() * 3000));
+}
+function openNotifRealtime() {
   if (notifRealtimeChannel || notifPollingTimer) return;
   try {
+    let realtimeOk = false;
     notifRealtimeChannel = db.channel("iscae-notifications-live")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", ...(tenantOn() ? { filter: "promotion_id=eq." + TENANT.id } : {}) }, (payload) => {
         const n = payload && payload.new;
@@ -6501,6 +6550,7 @@ function subscribeNotifRealtime() {
         if (state.me && isSuper() && state.tab === "notifs") renderDash();
       })
       .subscribe((status) => {
+        realtimeOk = status === "SUBSCRIBED";
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.warn("[Push] realtime unavailable; polling fallback enabled");
       });
     const pollNotifications = async () => {
@@ -6511,8 +6561,10 @@ function subscribeNotifRealtime() {
         if (Date.now() - new Date(n.created_at).getTime() < 60000) toast((n.title || "") + (n.body ? " — " + n.body : ""));
       }
     };
-    pollNotifications().catch(() => {});
-    notifPollingTimer = window.setInterval(() => pollNotifications().catch(() => {}), 10000);
+    notifPollNow = () => pollNotifications().catch(() => {});
+    notifPollNow();
+    /* الاستعلام الدوري احتياطي فقط: كل 60 ثانية (كان كل 10) ولا يعمل والقناة الفورية سليمة أو التبويب مخفي */
+    notifPollingTimer = window.setInterval(() => { if (document.hidden || realtimeOk) return; notifPollNow(); }, 60000);
   } catch (e) { notifRealtimeChannel = null; console.warn("[Push] realtime unavailable", e); }
 }
 
@@ -7467,7 +7519,7 @@ function promoHeadModal(p) {
 }
 
 /* Live promotion identity synchronization. Broadcasts contain no trusted logo data; each viewer reloads the public DB row. */
-let promoBrandChannel = null, promoBrandChannelStatus = "", promoBrandRefreshPromise = null, promoBrandFallbackTimer = null;
+let promoBrandChannel = null, promoBrandChannelStatus = "", promoBrandRefreshPromise = null, promoBrandFallbackTimer = null, lastPromoBrandRefresh = 0, promoBrandVisibilityBound = false;
 function promoBrandTopic() {
   const id = TENANT.legacy ? "legacy" : String(TENANT.id || tenantSelector() || "default");
   return "promo-brand-" + id.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -7480,11 +7532,12 @@ function promoBrandSignature() {
 }
 function startPromoBrandFallback() {
   if (promoBrandFallbackTimer) return;
-  promoBrandFallbackTimer = setInterval(() => { if (!document.hidden) refreshPromoBrandFromServer(); }, 45000);
+  promoBrandFallbackTimer = setInterval(() => { if (!document.hidden) refreshPromoBrandFromServer(); }, 120000 + Math.floor(Math.random() * 30000));
 }
 async function refreshPromoBrandFromServer() {
   if (promoBrandRefreshPromise || !TENANT.ready || TENANT.notFound) return promoBrandRefreshPromise;
   promoBrandRefreshPromise = (async () => {
+    lastPromoBrandRefresh = Date.now();
     const before = promoBrandSignature(), beforeUrl = state.promo.logo;
     try {
       await loadPromotion();
@@ -7512,8 +7565,28 @@ function subscribePromoBrandRealtime() {
         if (promoBrandFallbackTimer) { clearInterval(promoBrandFallbackTimer); promoBrandFallbackTimer = null; }
       } else if (["CHANNEL_ERROR", "TIMED_OUT", "CLOSED"].includes(status)) startPromoBrandFallback();
     });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPromoBrandFromServer(); });
+  if (!promoBrandVisibilityBound) {
+    promoBrandVisibilityBound = true;
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastPromoBrandRefresh > 60000) refreshPromoBrandFromServer(); });
+  }
 }
+/* الزائر العادي: تُحرَّر قنوات الزمن الحقيقي بعد 3 دقائق من إخفاء التبويب وتُعاد عند العودة (يخفّف الاتصالات المفتوحة بلا فائدة). المشرفون لا يتأثرون. */
+let realtimeReleaseTimer = null;
+function releaseRealtimeChannels() {
+  if (state.session) return;
+  try {
+    if (notifRealtimeChannel) { db.removeChannel(notifRealtimeChannel); notifRealtimeChannel = null; }
+    if (notifPollingTimer) { clearInterval(notifPollingTimer); notifPollingTimer = null; }
+    if (promoBrandChannel) { db.removeChannel(promoBrandChannel); promoBrandChannel = null; promoBrandChannelStatus = ""; }
+  } catch (e) { /* تنظيف فقط */ }
+}
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(realtimeReleaseTimer); realtimeReleaseTimer = null;
+  if (document.hidden) { realtimeReleaseTimer = setTimeout(releaseRealtimeChannels, 180000); return; }
+  if (state.session || !TENANT.ready || TENANT.notFound) return;
+  if (!promoBrandChannel) subscribePromoBrandRealtime();
+  if (!notifRealtimeChannel && !notifPollingTimer) subscribeNotifRealtime();
+});
 function notifyPromoBrandChange(attempt = 0) {
   if (!promoBrandChannel || promoBrandChannelStatus !== "SUBSCRIBED") {
     if (attempt < 20) setTimeout(() => notifyPromoBrandChange(attempt + 1), 250);
@@ -7592,8 +7665,9 @@ async function init() {
   await resolveTenant();
   if (TENANT.notFound) { hidePlatformAdminGate(); showPromoNotFound(); return; }
   const publicDataPromise = loadPublicData();
-  try { await db.realtime.setAuth(await getTenantAccessToken()); } catch (err) { console.warn("tenant realtime auth", err); }
-  subscribePromoBrandRealtime();
+  realtimeAuthPromise = (async () => { try { await db.realtime.setAuth(await getTenantAccessToken()); } catch (err) { console.warn("tenant realtime auth", err); } })();
+  /* الزمن الحقيقي لا يعطّل أول عرض: يُفتح بعد المصادقة وبفارق عشوائي */
+  realtimeAuthPromise.then(() => setTimeout(subscribePromoBrandRealtime, 3500 + Math.floor(Math.random() * 2500)));
   trackVisit();
   applyBranding();
   if (state.session && !platformEntryMode) {
@@ -7670,7 +7744,7 @@ db.auth.onAuthStateChange((event, session) => {
   }
 });
 </script>
-<script src="/site/vendor/face-api.js" defer></script>
+
 <script src="/site/graduate-loader.js" defer></script>
 <script src="/site/graduation-photos.js" defer></script>
 <script src="/site/payment-invoices.js" defer></script>

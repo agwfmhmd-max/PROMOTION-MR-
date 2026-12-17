@@ -33,6 +33,10 @@ const tighterFaceMigrationPath = resolve(
   root,
   "supabase/migrations/20261216120000_graduate_dual_role_category_tighter_face_matching.sql",
 );
+const finalFacePolicyMigrationPath = resolve(
+  root,
+  "supabase/migrations/20261216150000_confirm_all_face_matches_except_very_weak.sql",
+);
 const committeeMigrationPath = resolve(
   root,
   "supabase/migrations/20261201230000_committee_admins_single_specialty.sql",
@@ -243,6 +247,7 @@ test("SQL/API guardrails: uploader separation, conservative matches, scoped dele
   const sw = readFileSync(serviceWorkerPath, "utf8");
   const browser = readFileSync(scriptPath, "utf8");
   const tighterFaceMigration = readFileSync(tighterFaceMigrationPath, "utf8");
+  const finalFacePolicyMigration = readFileSync(finalFacePolicyMigrationPath, "utf8");
   assert.match(sql, /create table if not exists public\.graduation_photo_uploaders/);
   assert.match(sql, /graduation_photo_one_active_uploader_per_promotion/);
   assert.match(sql, /can_upload_graduation_photos\(_promotion_id uuid\)/);
@@ -253,6 +258,15 @@ test("SQL/API guardrails: uploader separation, conservative matches, scoped dele
     tighterFaceMigration,
     /'v_best <= 0\.60 and \(v_second is null or v_second - v_best >= 0\.03\)', 'v_best <= 0\.50 and \(v_second is null or v_second - v_best >= 0\.06\)'/,
   );
+  assert.match(finalFacePolicyMigration, /'v_best > 0\.65', 'v_best > 0\.70'/);
+  assert.match(
+    finalFacePolicyMigration,
+    /'v_best <= 0\.50 and \(v_second is null or v_second - v_best >= 0\.06\)', 'v_best <= 0\.62'/,
+  );
+  assert.match(finalFacePolicyMigration, /FACE_MATCH_POLICY_REWRITE_FAILED/);
+  assert.match(finalFacePolicyMigration, /status = 'confirmed'\s+where status = 'review' and distance <= 0\.62/);
+  assert.match(finalFacePolicyMigration, /match_state = 'confirmed'\s+where match_state = 'review' and distance <= 0\.62/);
+  assert.match(finalFacePolicyMigration, /when exists .*status = 'review'.*then 'needs_review'/s);
   assert.match(
     sql,
     /if not exists\(select 1 from public\.promotions p where p\.id=_promotion_id and p\.graduation_photos_enabled\)/,

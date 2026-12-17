@@ -1,5 +1,5 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v23-deep-face-detection-quality-20261216";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v24-fast-load-resilience-20261217";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";
@@ -66,7 +66,7 @@ async function cdnCacheFirst(request) {
 async function networkWithTimeout(event, request, cacheKey) {
   const cache = await caches.open(ISCAE_CACHE_NAME);
   const cached = (await cache.match(cacheKey || request)) || (await cache.match(ISCAE_SHELL_URL));
-  const network = fetch(new Request(request, { cache: "reload" })).then(async (response) => {
+  const network = fetch(new Request(request, { cache: "no-cache" })).then(async (response) => {
     if (response && response.ok && response.type === "basic")
       await cache.put(cacheKey || request, response.clone());
     return response;
@@ -109,7 +109,7 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(ISCAE_CACHE_NAME);
       const cached = await cache.match(request);
-      const network = fetch(new Request(request, { cache: "reload" })).then(async (response) => {
+      const network = fetch(new Request(request, { cache: "no-cache" })).then(async (response) => {
         if (response && response.ok && response.type === "basic")
           await cache.put(request, response.clone());
         return response;
