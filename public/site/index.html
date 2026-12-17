@@ -54,6 +54,14 @@
         selector = tenantHost ? tenantHost[1] : (legacyHost ? legacyHost[1] : "");
       }
     }
+    window.__pmEntrySelector = location.host + "|" + (selector || "");
+    try {
+      var cachedLogo = localStorage.getItem("pm-logo:" + window.__pmEntrySelector);
+      if (cachedLogo && /^https:\/\//i.test(cachedLogo)) {
+        var pc = document.createElement("link"); pc.rel = "preconnect"; pc.href = new URL(cachedLogo).origin; pc.crossOrigin = "anonymous"; document.head.appendChild(pc);
+        var pl = document.createElement("link"); pl.rel = "preload"; pl.as = "image"; pl.href = cachedLogo; pl.setAttribute("fetchpriority", "high"); document.head.appendChild(pl);
+      }
+    } catch (_) {}
     var manifest = document.createElement("link");
     manifest.rel = "manifest";
     var page = current.pathname + (selector ? "?promo=" + encodeURIComponent(selector) : "");
@@ -964,6 +972,16 @@ html[dir=ltr] .topnav{margin-inline-end:0;margin-inline-start:8px}
 .hero2-logo.promo-logo-enter{animation:promoLogoEntrance .78s cubic-bezier(.2,.75,.25,1) both;transform-origin:center}
 @keyframes promoLogoEntrance{0%{opacity:0;transform:translateY(14px) scale(.78) rotate(-7deg);filter:drop-shadow(0 0 0 rgba(4,101,108,0))}65%{opacity:1;transform:translateY(-2px) scale(1.035) rotate(1deg)}100%{opacity:1;transform:translateY(0) scale(1) rotate(0);filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))}}
 @media(prefers-reduced-motion:reduce){.hero2-logo.promo-logo-enter{animation:none}}
+/* حارس الشعار: لا نص بديل ولا أيقونة صورة مكسورة أثناء التحميل؛ يظهر الشعار بنعومة عند اكتماله فقط */
+img.logo-guard{opacity:0;transition:opacity .35s ease;animation:logoGuardSafety 0s linear 7s forwards;color:transparent;font-size:0}
+img.logo-guard.is-ready{opacity:1;animation:none}
+.brand-logo-img.logo-guard,.brand-logo img.logo-guard{opacity:1;animation:none}
+.brand-logo-img.logo-guard:not(.is-ready){background:#fff;color:transparent}
+@keyframes logoGuardSafety{to{opacity:1}}
+@keyframes logoSkel{0%,100%{opacity:.55}50%{opacity:1}}
+.hero2-logo{position:relative}
+.hero2-logo:has(img.logo-guard:not(.is-ready))::before{content:"";position:absolute;inset:0;border-radius:22%;background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(255,255,255,.12);animation:logoSkel 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){img.logo-guard{transition:none}.hero2-logo:has(img.logo-guard:not(.is-ready))::before{animation:none}}
 @media(max-width:640px){.promo-device-preview{padding:12px}.device-frame[data-device="tablet"]{width:min(100%,330px)}}
 .mda{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:4px 10px 4px 12px;min-height:30px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:11.5px;font-weight:600;text-decoration:none;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
 .mda b{display:inline-grid;place-items:center;height:20px;padding:0 9px;border-radius:999px;background:linear-gradient(135deg,var(--ink-2),var(--primary));color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.2em;box-shadow:inset 0 0 0 1px rgba(201,162,74,.65)}
@@ -1292,7 +1310,7 @@ html.dark .topnav a[aria-current="true"],html.dark .topnav a:hover{background:va
       <div class="brand-text center" style="align-items:flex-end">
         <b id="brandInstitutionName">Graduation</b><span id="brandPromoLabel">PROMOTION</span>
       </div>
-      <img class="brand-logo-img" id="brandLogoImg" alt="" width="42" height="42" />
+      <img class="brand-logo-img logo-guard" id="brandLogoImg" alt="" width="42" height="42" decoding="async" fetchpriority="high" />
     </a>
   </div>
 </header>
@@ -2140,13 +2158,52 @@ function institutionLogoURL() {
 function promotionLogoURL() {
   return state.promo.logo || state.promo.institution_logo || (isIscaePromotion() ? new URL("brand/logo-iscae.png", document.baseURI).toString() : "");
 }
+/* ---- حارس الشعار: يمنع ظهور النص البديل/الصورة المكسورة قبل اكتمال التحميل ---- */
+function logoGuardMarkReady(img) {
+  img.classList.add("is-ready");
+  if (img.dataset.logoAlt !== undefined) img.alt = img.dataset.logoAlt;
+}
+document.addEventListener("load", (e) => {
+  const t = e.target;
+  if (t && t.tagName === "IMG" && t.classList && t.classList.contains("logo-guard")) logoGuardMarkReady(t);
+}, true);
+document.addEventListener("error", (e) => {
+  const t = e.target;
+  if (!(t && t.tagName === "IMG" && t.classList && t.classList.contains("logo-guard"))) return;
+  t.alt = "";
+  if (t.dataset.logoFb === "1") { t.classList.add("is-ready"); return; }
+  t.dataset.logoFb = "1";
+  try { t.src = defaultPromoLogoDataUrl(); } catch (_) { t.classList.add("is-ready"); }
+}, true);
+function setGuardedLogo(img, src, alt) {
+  if (!img) return;
+  img.classList.add("logo-guard");
+  img.dataset.logoAlt = alt || "";
+  if (img.getAttribute("src") === src && img.classList.contains("is-ready")) { img.alt = alt || ""; return; }
+  img.classList.remove("is-ready");
+  img.dataset.logoFb = "";
+  img.alt = "";
+  img.decoding = "async";
+  img.src = src;
+  if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img);
+}
+function settleGuardedLogos(root) {
+  (root || document).querySelectorAll("img.logo-guard:not(.is-ready)").forEach((img) => { if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img); });
+}
+/* تذكّر آخر شعار (رابط عام ثابت فقط) لتحميله مسبقاً في الزيارة التالية قبل تشغيل التطبيق */
+function rememberPromoLogo(url) {
+  try {
+    if (!window.__pmEntrySelector || !/^https:\/\//i.test(url || "") || /token=|\/sign\//i.test(url)) return;
+    localStorage.setItem("pm-logo:" + window.__pmEntrySelector, url);
+  } catch (_) {}
+}
 function promoLoginLogoHTML() {
   const logo = promotionLogoURL() || defaultPromoLogoDataUrl();
-  return `<div class="brand-logo" style="width:38px;height:38px"><img src="${esc(logo)}" alt="${esc(`${promoInstitutionName()} — ${promoLabel()}`)}" /></div>`;
+  return `<div class="brand-logo" style="width:38px;height:38px"><img class="logo-guard" src="${esc(logo)}" alt="" data-logo-alt="${esc(`${promoInstitutionName()} — ${promoLabel()}`)}" decoding="async" /></div>`;
 }
 function promoLogoHTML(url, n, cls, shortName = promoInstitutionShort()) {
   const alt = `${promoInstitutionName()} — ${promoNumberLabel(state.lang, n)}`;
-  return url ? `<img class="${cls || ""}" src="${esc(url)}" alt="${esc(alt)}" decoding="async" />` : defaultPromoLogo(n, shortName, state.promo.logo_style);
+  return url ? `<img class="${cls || ""} logo-guard" src="${esc(url)}" alt="" data-logo-alt="${esc(alt)}" decoding="async" fetchpriority="high" />` : defaultPromoLogo(n, shortName, state.promo.logo_style);
 }
 function renderHeroLogo() {
   const el = $("#heroLogo"); if (!el) return;
@@ -2155,6 +2212,8 @@ function renderHeroLogo() {
   el.dataset.key = key;
   el.classList.remove("promo-logo-enter");
   el.innerHTML = promoLogoHTML(url, state.promo.number, "hero2-logo-img");
+  settleGuardedLogos(el);
+  rememberPromoLogo(url);
   requestAnimationFrame(() => { if (!el.isConnected) return; void el.offsetWidth; el.classList.add("promo-logo-enter"); });
 }
 function promoLabel() {
@@ -2662,7 +2721,7 @@ function applyBranding() {
   set("#brandInstitutionName", short);
   set("#brandPromoLabel", state.lang === "fr" ? `Promo ${state.promo.number}` : `الدفعة ${state.promo.number}`);
   const brandLogo = $("#brandLogoImg");
-  if (brandLogo) { brandLogo.src = promotionLogoURL() || defaultPromoLogoDataUrl(); brandLogo.alt = `${institution} — ${promo}`; }
+  if (brandLogo) setGuardedLogo(brandLogo, promotionLogoURL() || defaultPromoLogoDataUrl(), `${institution} — ${promo}`);
   set("#heroNumber", num);
   const hn = $("#heroName"); if (hn) { hn.textContent = name; hn.hidden = !name; }
   const soon = $("#heroSoon"); if (soon) { soon.textContent = t("hero_soon"); soon.hidden = !!(state.promo.name_fr || state.promo.name_ar); }
@@ -2681,7 +2740,7 @@ function applyBranding() {
   set("#eventsSubtitle", t("events_subtitle", { promo }));
   set("#footerPromoLabel", promo); set("#footerInstitutionShort", short); set("#footerRights", `${t("foot_rights")} MDA & Promo ${state.promo.number}`);
   set("#footerInst", institution); set("#footerCountry", countryText);
-  const profileLogo = $("#profileInstitutionLogo"); if (profileLogo) { profileLogo.src = institutionLogoURL(); profileLogo.alt = institution; }
+  const profileLogo = $("#profileInstitutionLogo"); if (profileLogo) setGuardedLogo(profileLogo, institutionLogoURL(), institution);
   renderHeroLogo();
   set("#footerYear", new Date().getFullYear());
   syncPwaIcons();
@@ -2690,7 +2749,7 @@ function applyBranding() {
     const platformName = $("#brandInstitutionName"); if (platformName) platformName.textContent = "PROMO MR";
     const platformLabel = $("#brandPromoLabel"); if (platformLabel) platformLabel.textContent = t("platform_dashboard_label");
     const platformLogo = $("#brandLogoImg");
-    if (platformLogo) { platformLogo.src = "https://www.promomr.com/promo-mr-logo.webp"; platformLogo.alt = "PROMO MR"; }
+    if (platformLogo) setGuardedLogo(platformLogo, "https://www.promomr.com/promo-mr-logo.webp", "PROMO MR");
   }
 }
 

@@ -1,5 +1,5 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v24-fast-load-resilience-20261217";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v25-logo-guard-20261217";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";
