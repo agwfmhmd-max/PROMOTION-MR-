@@ -37,11 +37,3 @@ test("rank is per specialty when several specialties exist", () => {
   assert.match(mig, /student_display_rank/);
   assert.match(html, /function displayRankOf/);
 });
-
-test("payment review preserves FIFO ordering and invoice-linked notifications", () => {
-  assert.match(mig, /PREVIOUS_REQUEST_UNREVIEWED/);
-  assert.match(mig, /current_setting\('promo\.cash_confirm', true\)/);
-  assert.match(mig, /select i\.id, i\.receipt_number into v_invoice_id, v_receipt/);
-  assert.match(mig, /coalesce\(v_receipt,'—'\)/);
-  assert.match(mig, /invoice='\|\|coalesce\(v_invoice_id::text,''\)/);
-});

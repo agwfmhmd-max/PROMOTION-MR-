@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Developer: Mohamed Dah Agove -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>اختبار سلوك حارس الشعار</title>
+  <style>
+    body{font-family:Arial,sans-serif}
+    .hero2-logo{position:relative;width:64px;height:64px}
+    .hero2-logo-img{display:block;width:64px;height:64px;object-fit:contain}
+    __LOGO_GUARD_CSS__
+    /* Keep browser tests deterministic while preserving the guard's opacity states. */
+    img.logo-guard{transition:none!important}
+  </style>
+  <script>
+    window.__pmEntrySelector = location.host + "|logo-guard-test";
+    window.__logoFallbackPath = "/fallback-good.png";
+    window.defaultPromoLogoDataUrl = () => window.__logoFallbackPath;
+    localStorage.setItem("pm-logo:" + window.__pmEntrySelector, "https://legacy.example/old-logo.png");
+  </script>
+  <script>
+    window.__runLogoPreload = function () {
+      __LOGO_GUARD_PRELOAD_RUNNER__
+    };
+    window.__runLogoPreload();
+    window.__legacyLogoCacheRemoved = localStorage.getItem("pm-logo:" + window.__pmEntrySelector) === null;
+  </script>
+</head>
+<body>
+  <div id="hero" class="hero2-logo"><img id="logo" class="hero2-logo-img logo-guard" alt="" width="64" height="64"></div>
+  <pre id="test-results">pending</pre>
+  <script src="/logo-guard.js"></script>
+  <script>
+    (async () => {
+      const result = { legacyCacheRemoved: window.__legacyLogoCacheRemoved };
+      const img = document.getElementById("logo");
+      const cacheKey = "pm-logo:" + window.__pmEntrySelector;
+      const waitFor = async (predicate, timeout = 4000) => {
+        const started = Date.now();
+        while (Date.now() - started < timeout) {
+          if (predicate()) return;
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        throw new Error("waitFor timed out");
+      };
+      const load = new Promise((resolve) => img.addEventListener("load", resolve, { once: true }));
+      setGuardedLogo(img, "/slow.png", "جامعة الاختبار — دفعة 2026");
+      result.hiddenBeforeLoad = getComputedStyle(img).opacity === "0" && img.alt === "";
+      await load;
+      await waitFor(() => img.classList.contains("is-ready"));
+      result.shownAfterLoad = getComputedStyle(img).opacity === "1" && img.alt === "جامعة الاختبار — دفعة 2026";
+      let stored = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      result.savedAfterSuccess = stored?.version === 2 && stored.url === new URL("/slow.png", location.href).href;
+      clearRememberedPromoLogoIfChanged("/slow.png");
+      result.keptCacheWhenLogoUnchanged = localStorage.getItem(cacheKey) !== null;
+      clearRememberedPromoLogoIfChanged("/stable.png");
+      result.clearedCacheWhenLogoChanged = localStorage.getItem(cacheKey) === null;
+
+      localStorage.setItem(cacheKey, JSON.stringify({ version: 2, url: "https://legacy.example/expired.png", savedAt: Date.now() - 8 * 86400000 }));
+      window.__runLogoPreload();
+      result.expiredCacheRemoved = localStorage.getItem(cacheKey) === null;
+      localStorage.setItem(cacheKey, JSON.stringify({ version: 2, url: "https://legacy.example/logo.png?token=expired", savedAt: Date.now() }));
+      window.__runLogoPreload();
+      result.signedCacheRemoved = localStorage.getItem(cacheKey) === null;
+      const stableUrl = new URL("/stable.png", location.href).href;
+      localStorage.setItem(cacheKey, JSON.stringify({ version: 2, url: stableUrl, savedAt: Date.now() }));
+      window.__runLogoPreload();
+      const stablePreload = Array.from(document.querySelectorAll('link[rel="preload"][as="image"]')).find((link) => link.href === stableUrl);
+      result.validPreloadCreated = Boolean(stablePreload);
+      stablePreload?.dispatchEvent(new Event("error"));
+      result.failedPreloadCacheRemoved = localStorage.getItem(cacheKey) === null;
+
+      clearRememberedPromoLogo();
+      window.__logoFallbackPath = "/fallback-good.png";
+      setGuardedLogo(img, "/broken.png", "شعار بديل");
+      await waitFor(() => img.dataset.logoFb === "1" && img.classList.contains("is-ready"));
+      result.fallbackLoadRestoresAlt = !img.hidden && img.alt === "شعار بديل";
+      result.fallbackNotRemembered = localStorage.getItem(cacheKey) === null;
+
+      window.__logoFallbackPath = "/broken-fallback.png";
+      setGuardedLogo(img, "/broken-again.png", "الشعار غير متاح");
+      await waitFor(() => img.hidden && img.nextElementSibling?.classList.contains("logo-guard-fallback"));
+      const fallback = img.nextElementSibling;
+      result.doubleFailureUsesAccessiblePlaceholder = img.hidden && fallback.getAttribute("role") === "img" && fallback.getAttribute("aria-label") === "الشعار غير متاح" && fallback.textContent.length > 0;
+
+      setGuardedLogo(img, "/stable.png", "شعار مستعاد");
+      await waitFor(() => img.classList.contains("is-ready") && !img.hidden);
+      result.retryRemovesPlaceholder = !img.nextElementSibling?.classList.contains("logo-guard-fallback") && img.alt === "شعار مستعاد";
+
+      document.getElementById("test-results").textContent = btoa(unescape(encodeURIComponent(JSON.stringify(result))));
+    })().catch((error) => {
+      document.getElementById("test-results").textContent = btoa(unescape(encodeURIComponent(JSON.stringify({ error: String(error.stack || error) }))));
+    });
+  </script>
+</body>
+</html>

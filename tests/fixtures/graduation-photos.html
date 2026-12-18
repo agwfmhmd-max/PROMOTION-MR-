@@ -342,16 +342,15 @@
 
             const input = document.querySelector('#graduationPhotoFiles');
             const tooMany = Array.from({ length: 501 }, (_, index) => mock.makeFile(`photo-${index}.jpg`));
+            const noticesBeforeLimitCheck = mock.notifications.length;
             mock.setFiles(input, tooMany);
             document.querySelector('#graduationPhotoUpload').click();
             assert(
               mock.createCalls.length === 0 &&
-                mock.notifications.some(
-                  (n) =>
-                    n.message.includes('500') ||
-                    n.message.includes('غير مسموح') ||
-                    n.message.includes('n’est pas autorisé'),
-                ),
+                mock.notifications.length > noticesBeforeLimitCheck &&
+                mock.notifications.at(-1)?.kind === 'err' &&
+                (mock.notifications.at(-1)?.message.includes('عدد الصور المختارة غير مسموح') ||
+                  mock.notifications.at(-1)?.message.includes('Le nombre de photos sélectionnées n’est pas autorisé')),
               '501_files_rejected_before_batch_creation',
             );
 

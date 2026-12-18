@@ -55,13 +55,20 @@
       }
     }
     window.__pmEntrySelector = location.host + "|" + (selector || "");
+    /* LOGO_GUARD_PRELOAD_START */
     try {
-      var cachedLogo = localStorage.getItem("pm-logo:" + window.__pmEntrySelector);
-      if (cachedLogo && /^https:\/\//i.test(cachedLogo)) {
-        var pc = document.createElement("link"); pc.rel = "preconnect"; pc.href = new URL(cachedLogo).origin; pc.crossOrigin = "anonymous"; document.head.appendChild(pc);
-        var pl = document.createElement("link"); pl.rel = "preload"; pl.as = "image"; pl.href = cachedLogo; pl.setAttribute("fetchpriority", "high"); document.head.appendChild(pl);
-      }
-    } catch (_) {}
+      var logoCacheKey = "pm-logo:" + window.__pmEntrySelector;
+      var cachedLogoRaw = localStorage.getItem(logoCacheKey);
+      var cachedLogo = cachedLogoRaw ? JSON.parse(cachedLogoRaw) : null;
+      var cachedLogoValid = cachedLogo && cachedLogo.version === 2 && Number.isFinite(cachedLogo.savedAt) && cachedLogo.savedAt <= Date.now() && Date.now() - cachedLogo.savedAt < 7 * 86400000 && typeof cachedLogo.url === "string" && /^https:\/\//i.test(cachedLogo.url) && !/[?#]/.test(cachedLogo.url) && !/token=|\/sign\//i.test(cachedLogo.url);
+      if (cachedLogoValid) {
+        var pc = document.createElement("link"); pc.rel = "preconnect"; pc.href = new URL(cachedLogo.url).origin; pc.crossOrigin = "anonymous"; document.head.appendChild(pc);
+        var pl = document.createElement("link"); pl.rel = "preload"; pl.as = "image"; pl.href = cachedLogo.url; pl.setAttribute("fetchpriority", "high");
+        pl.onerror = function () { try { if (localStorage.getItem(logoCacheKey) === cachedLogoRaw) localStorage.removeItem(logoCacheKey); } catch (_) {} };
+        document.head.appendChild(pl);
+      } else if (cachedLogoRaw) localStorage.removeItem(logoCacheKey);
+    } catch (_) { try { localStorage.removeItem("pm-logo:" + window.__pmEntrySelector); } catch (__) {} }
+    /* LOGO_GUARD_PRELOAD_END */
     var manifest = document.createElement("link");
     manifest.rel = "manifest";
     var page = current.pathname + (selector ? "?promo=" + encodeURIComponent(selector) : "");
@@ -972,16 +979,19 @@ html[dir=ltr] .topnav{margin-inline-end:0;margin-inline-start:8px}
 .hero2-logo.promo-logo-enter{animation:promoLogoEntrance .78s cubic-bezier(.2,.75,.25,1) both;transform-origin:center}
 @keyframes promoLogoEntrance{0%{opacity:0;transform:translateY(14px) scale(.78) rotate(-7deg);filter:drop-shadow(0 0 0 rgba(4,101,108,0))}65%{opacity:1;transform:translateY(-2px) scale(1.035) rotate(1deg)}100%{opacity:1;transform:translateY(0) scale(1) rotate(0);filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))}}
 @media(prefers-reduced-motion:reduce){.hero2-logo.promo-logo-enter{animation:none}}
-/* حارس الشعار: لا نص بديل ولا أيقونة صورة مكسورة أثناء التحميل؛ يظهر الشعار بنعومة عند اكتماله فقط */
-img.logo-guard{opacity:0;transition:opacity .35s ease;animation:logoGuardSafety 0s linear 7s forwards;color:transparent;font-size:0}
-img.logo-guard.is-ready{opacity:1;animation:none}
-.brand-logo-img.logo-guard,.brand-logo img.logo-guard{opacity:1;animation:none}
-.brand-logo-img.logo-guard:not(.is-ready){background:#fff;color:transparent}
-@keyframes logoGuardSafety{to{opacity:1}}
+/* LOGO_GUARD_CSS_START */
+/* حارس الشعار: يبقى مخفياً حتى نجاح التحميل؛ الفشل النهائي يعرض بديلاً DOM آمناً. */
+img.logo-guard{opacity:0;transition:opacity .35s ease;color:transparent;font-size:0}
+img.logo-guard.is-ready{opacity:1}
+img.logo-guard.logo-guard-failed{display:none!important}
+.logo-guard-fallback{box-sizing:border-box;display:inline-grid;flex:0 0 auto;place-items:center;overflow:hidden;border:1px solid rgba(201,162,74,.55);background:linear-gradient(135deg,#3b246f,#0b7778);color:#fff;font-size:14px;font-weight:800;line-height:1;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.brand-logo .logo-guard-fallback{border-radius:12px}
+.hero2-logo .logo-guard-fallback{border-radius:22%;box-shadow:0 0 0 1px rgba(201,162,74,.55)}
+/* LOGO_GUARD_CSS_END */
 @keyframes logoSkel{0%,100%{opacity:.55}50%{opacity:1}}
 .hero2-logo{position:relative}
-.hero2-logo:has(img.logo-guard:not(.is-ready))::before{content:"";position:absolute;inset:0;border-radius:22%;background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(255,255,255,.12);animation:logoSkel 1.2s ease-in-out infinite}
-@media(prefers-reduced-motion:reduce){img.logo-guard{transition:none}.hero2-logo:has(img.logo-guard:not(.is-ready))::before{animation:none}}
+.hero2-logo:has(img.logo-guard:not(.is-ready):not(.logo-guard-failed))::before{content:"";position:absolute;inset:0;border-radius:22%;background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(255,255,255,.12);animation:logoSkel 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){img.logo-guard{transition:none}.hero2-logo:has(img.logo-guard:not(.is-ready):not(.logo-guard-failed))::before{animation:none}}
 @media(max-width:640px){.promo-device-preview{padding:12px}.device-frame[data-device="tablet"]{width:min(100%,330px)}}
 .mda{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:4px 10px 4px 12px;min-height:30px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:11.5px;font-weight:600;text-decoration:none;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
 .mda b{display:inline-grid;place-items:center;height:20px;padding:0 9px;border-radius:999px;background:linear-gradient(135deg,var(--ink-2),var(--primary));color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.2em;box-shadow:inset 0 0 0 1px rgba(201,162,74,.65)}
@@ -2158,62 +2168,143 @@ function institutionLogoURL() {
 function promotionLogoURL() {
   return state.promo.logo || state.promo.institution_logo || (isIscaePromotion() ? new URL("brand/logo-iscae.png", document.baseURI).toString() : "");
 }
+/* LOGO_GUARD_SCRIPT_START */
 /* ---- حارس الشعار: يمنع ظهور النص البديل/الصورة المكسورة قبل اكتمال التحميل ---- */
+function normalizeGuardedLogoURL(value) {
+  try { return new URL(value, document.baseURI).href; } catch (_) { return ""; }
+}
+function guardedLogoEventMatches(img) {
+  const expected = img.dataset.logoGuardSrc;
+  const current = normalizeGuardedLogoURL(img.currentSrc || img.src);
+  return !!expected && current === normalizeGuardedLogoURL(expected);
+}
+function removeGuardedLogoFallback(img) {
+  if (img.__pmLogoGuardFallback) {
+    img.__pmLogoGuardFallback.remove();
+    delete img.__pmLogoGuardFallback;
+  }
+}
+function showGuardedLogoFailure(img) {
+  if (!img || !img.isConnected) return;
+  removeGuardedLogoFallback(img);
+  const fallback = document.createElement("span");
+  const label = (img.dataset.logoAlt || "Logo unavailable").trim();
+  fallback.className = "logo-guard-fallback";
+  fallback.setAttribute("role", "img");
+  fallback.setAttribute("aria-label", label);
+  fallback.textContent = label.split(/[\s—–|·]+/).filter(Boolean).slice(0, 2).map((part) => Array.from(part)[0]).join("") || "•";
+  try {
+    const style = getComputedStyle(img), rect = img.getBoundingClientRect();
+    fallback.style.width = `${Math.max(32, rect.width || parseFloat(style.width) || img.width || 42)}px`;
+    fallback.style.height = `${Math.max(32, rect.height || parseFloat(style.height) || img.height || 42)}px`;
+    fallback.style.borderRadius = style.borderRadius;
+  } catch (_) { fallback.style.width = "42px"; fallback.style.height = "42px"; }
+  img.insertAdjacentElement("afterend", fallback);
+  img.__pmLogoGuardFallback = fallback;
+  img.hidden = true;
+  img.alt = "";
+  img.setAttribute("aria-hidden", "true");
+  img.classList.remove("is-ready");
+  img.classList.add("logo-guard-failed");
+}
 function logoGuardMarkReady(img) {
+  if (!guardedLogoEventMatches(img)) return;
+  removeGuardedLogoFallback(img);
+  img.hidden = false;
+  img.removeAttribute("aria-hidden");
+  img.classList.remove("logo-guard-failed");
   img.classList.add("is-ready");
   if (img.dataset.logoAlt !== undefined) img.alt = img.dataset.logoAlt;
+  if (img.classList.contains("hero2-logo-img") && img.dataset.logoFb !== "1") rememberPromoLogo(img.dataset.logoOriginalSrc || img.dataset.logoGuardSrc);
 }
 document.addEventListener("load", (e) => {
   const t = e.target;
-  if (t && t.tagName === "IMG" && t.classList && t.classList.contains("logo-guard")) logoGuardMarkReady(t);
+  if (t && t.tagName === "IMG" && t.classList && t.classList.contains("logo-guard") && guardedLogoEventMatches(t)) logoGuardMarkReady(t);
 }, true);
-document.addEventListener("error", (e) => {
-  const t = e.target;
-  if (!(t && t.tagName === "IMG" && t.classList && t.classList.contains("logo-guard"))) return;
-  t.alt = "";
-  if (t.dataset.logoFb === "1") { t.classList.add("is-ready"); return; }
-  t.dataset.logoFb = "1";
-  try { t.src = defaultPromoLogoDataUrl(); } catch (_) { t.classList.add("is-ready"); }
-}, true);
+function handleGuardedLogoError(img) {
+  if (!(img && img.tagName === "IMG" && img.classList && img.classList.contains("logo-guard"))) return;
+  if (!guardedLogoEventMatches(img)) return;
+  img.alt = "";
+  if (img.dataset.logoFb === "1") { showGuardedLogoFailure(img); return; }
+  img.dataset.logoFb = "1";
+  try {
+    const fallback = defaultPromoLogoDataUrl(), fallbackUrl = normalizeGuardedLogoURL(fallback);
+    if (!fallbackUrl || fallbackUrl === normalizeGuardedLogoURL(img.dataset.logoGuardSrc)) { showGuardedLogoFailure(img); return; }
+    img.dataset.logoGuardSrc = fallbackUrl;
+    img.src = fallbackUrl;
+    if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img);
+  } catch (_) { showGuardedLogoFailure(img); }
+}
+document.addEventListener("error", (e) => handleGuardedLogoError(e.target), true);
 function setGuardedLogo(img, src, alt) {
   if (!img) return;
   img.classList.add("logo-guard");
   img.dataset.logoAlt = alt || "";
-  if (img.getAttribute("src") === src && img.classList.contains("is-ready")) { img.alt = alt || ""; return; }
+  const normalizedSrc = normalizeGuardedLogoURL(src);
+  if (!normalizedSrc) { img.dataset.logoGuardSrc = ""; img.dataset.logoFb = "1"; showGuardedLogoFailure(img); return; }
+  if (img.dataset.logoGuardSrc === normalizedSrc && img.classList.contains("is-ready") && !img.hidden) { img.alt = alt || ""; return; }
+  removeGuardedLogoFallback(img);
+  img.hidden = false;
+  img.removeAttribute("aria-hidden");
+  img.classList.remove("logo-guard-failed");
   img.classList.remove("is-ready");
   img.dataset.logoFb = "";
+  img.dataset.logoGuardSrc = normalizedSrc;
+  img.dataset.logoOriginalSrc = normalizedSrc;
   img.alt = "";
   img.decoding = "async";
-  img.src = src;
+  img.src = normalizedSrc;
   if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img);
 }
 function settleGuardedLogos(root) {
-  (root || document).querySelectorAll("img.logo-guard:not(.is-ready)").forEach((img) => { if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img); });
+  (root || document).querySelectorAll("img.logo-guard:not(.is-ready)").forEach((img) => {
+    if (!img.dataset.logoGuardSrc) img.dataset.logoGuardSrc = normalizeGuardedLogoURL(img.currentSrc || img.src);
+    if (!img.dataset.logoOriginalSrc) img.dataset.logoOriginalSrc = img.dataset.logoGuardSrc;
+    if (img.complete && img.naturalWidth > 0) logoGuardMarkReady(img);
+    else if (img.complete && (img.currentSrc || img.src) && guardedLogoEventMatches(img)) handleGuardedLogoError(img);
+  });
 }
-/* تذكّر آخر شعار (رابط عام ثابت فقط) لتحميله مسبقاً في الزيارة التالية قبل تشغيل التطبيق */
+function clearRememberedPromoLogo() {
+  try { if (window.__pmEntrySelector) localStorage.removeItem("pm-logo:" + window.__pmEntrySelector); } catch (_) {}
+}
+function clearRememberedPromoLogoIfChanged(nextUrl) {
+  const key = window.__pmEntrySelector ? "pm-logo:" + window.__pmEntrySelector : "";
+  if (!key) return;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const cached = JSON.parse(raw), next = normalizeGuardedLogoURL(nextUrl);
+    if (cached && cached.version === 2 && cached.url === next) return;
+    localStorage.removeItem(key);
+  } catch (_) { try { localStorage.removeItem(key); } catch (__) {} }
+}
+/* لا يُحفظ إلا رابط https ثابت بعد تحميل الشعار الأصلي بنجاح؛ تحفظ البيانات بمدة صلاحية محدودة. */
 function rememberPromoLogo(url) {
   try {
-    if (!window.__pmEntrySelector || !/^https:\/\//i.test(url || "") || /token=|\/sign\//i.test(url)) return;
-    localStorage.setItem("pm-logo:" + window.__pmEntrySelector, url);
+    const key = window.__pmEntrySelector ? "pm-logo:" + window.__pmEntrySelector : "";
+    const parsed = new URL(url || "", document.baseURI);
+    if (!key || parsed.protocol !== "https:" || parsed.search || parsed.hash || /token=|\/sign\//i.test(parsed.href)) { if (key) localStorage.removeItem(key); return; }
+    localStorage.setItem(key, JSON.stringify({ version: 2, url: parsed.href, savedAt: Date.now() }));
   } catch (_) {}
 }
+/* LOGO_GUARD_SCRIPT_END */
 function promoLoginLogoHTML() {
   const logo = promotionLogoURL() || defaultPromoLogoDataUrl();
-  return `<div class="brand-logo" style="width:38px;height:38px"><img class="logo-guard" src="${esc(logo)}" alt="" data-logo-alt="${esc(`${promoInstitutionName()} — ${promoLabel()}`)}" decoding="async" /></div>`;
+  return `<div class="brand-logo" style="width:38px;height:38px"><img class="logo-guard" src="${esc(logo)}" alt="" data-logo-alt="${esc(`${promoInstitutionName()} — ${promoLabel()}`)}" data-logo-guard-src="${esc(logo)}" data-logo-original-src="${esc(logo)}" decoding="async" /></div>`;
 }
 function promoLogoHTML(url, n, cls, shortName = promoInstitutionShort()) {
   const alt = `${promoInstitutionName()} — ${promoNumberLabel(state.lang, n)}`;
-  return url ? `<img class="${cls || ""} logo-guard" src="${esc(url)}" alt="" data-logo-alt="${esc(alt)}" decoding="async" fetchpriority="high" />` : defaultPromoLogo(n, shortName, state.promo.logo_style);
+  return url ? `<img class="${cls || ""} logo-guard" src="${esc(url)}" alt="" data-logo-alt="${esc(alt)}" data-logo-guard-src="${esc(url)}" data-logo-original-src="${esc(url)}" decoding="async" fetchpriority="high" />` : defaultPromoLogo(n, shortName, state.promo.logo_style);
 }
 function renderHeroLogo() {
   const el = $("#heroLogo"); if (!el) return;
   const url = promotionLogoURL(), key = [url, state.promo.logo_style, state.promo.number, state.lang, institutionSlug(), promoInstitutionShort()].join("|");
   if (el.dataset.key === key) return;
+  clearRememberedPromoLogoIfChanged(url);
   el.dataset.key = key;
   el.classList.remove("promo-logo-enter");
   el.innerHTML = promoLogoHTML(url, state.promo.number, "hero2-logo-img");
   settleGuardedLogos(el);
-  rememberPromoLogo(url);
   requestAnimationFrame(() => { if (!el.isConnected) return; void el.offsetWidth; el.classList.add("promo-logo-enter"); });
 }
 function promoLabel() {
@@ -3749,7 +3840,8 @@ function tabsForRole() {
   if (isPlatform()) list.push({ k: "promos", n: t("nav_promos") }, { k: "testimonials", n: t("nav_testimonials") });
   list.push({ k: "students", n: t("nav_students") });
   if (isSuper()) {
-    list.push({ k: "stats", n: t("nav_stats") });
+    /* صفحة الإحصائيات: للمشرف الرئيسي (المنصة) فقط — لا تظهر لرؤساء الدفعات */
+    if (isPlatform()) list.push({ k: "stats", n: t("nav_stats") });
     if (!singleSpecialtyOn()) list.push({ k: "specialties", n: t("tab_specialties") });
     list.push({ k: "admins", n: t(singleSpecialtyOn() ? "tab_committee_admins" : "nav_admins") });
     list.push({ k: "cards", n: t("nav_cards") }, { k: "notifs", n: t("nav_notifs") }, { k: "settings", n: t("nav_settings") });
@@ -5106,6 +5198,7 @@ function watchStatsResize() {
 
 /* ---- صفحة الإحصائيات ---- */
 function renderStatsTab(panel) {
+  if (!isPlatform()) { state.tab = "overview"; renderOverview(panel); return; }
   if (!isSuper()) return renderOverview(panel);
   const s = state.stats, seq = ++s.seq, r = statsRange(), today = dayKey(new Date());
   if (s.ro) { s.ro.disconnect(); s.ro = null; }
