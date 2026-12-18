@@ -1,4 +1,5 @@
 /**
+ * Developer: Mohamed Dah Agove
  * SEO للمنصة المركزية (Vercel Function):
  *  - /promo/<slug>  : يجلب صفحة التطبيق ويحقن عنواناً ووصفاً وcanonical وبيانات منظّمة خاصة بالدفعة.
  *  - /sitemap.xml   : خريطة موقع ديناميكية بكل الدفعات المعروضة للعموم.
@@ -162,7 +163,7 @@ async function sitemap(_req, res) {
   return res.end(xml);
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   try {
     if (String(req.query && req.query.kind) === "sitemap") return await sitemap(req, res);
     return await promoPage(req, res);
@@ -171,4 +172,8 @@ export default async function handler(req, res) {
     res.setHeader("content-type", "text/plain; charset=utf-8");
     return res.end("Bad gateway");
   }
-};
+}
+
+/* CommonJS صريح: يعمل على Vercel بغض النظر عن إعداد "type" في أي package.json. */
+module.exports = handler;
+module.exports.default = handler;
