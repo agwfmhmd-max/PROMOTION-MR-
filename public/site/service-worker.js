@@ -1,5 +1,5 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v28-auth-context-20261219";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v29-auth-context-fix-20261219";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";

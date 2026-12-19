@@ -28,6 +28,31 @@ async function runLoadMe(page, { row, uid, stored, intent }) {
   }, { row, uid, stored, intent });
 }
 
+/** يُحاكي SIGNED_IN من باب الخريج ويقرأ الحالة قبل فحص الدور وبعده. */
+async function runGraduateDoorSignIn(page, { row, failToken = false }) {
+  return page.evaluate(async ({ row, failToken }) => {
+    localStorage.removeItem("pm-auth-context");
+    state.session = { user: { id: "u1" } };
+    state.me = row || null;
+    state.graduateOnlyContext = undefined;
+    window.__stubFrom = () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }) });
+    window.getTenantAccessToken = async () => {
+      if (failToken) throw new Error("tenant token unavailable");
+      return "t";
+    };
+    setAuthContextIntent("graduate");
+    for (const listener of window.__authListeners || []) listener("SIGNED_IN", { user: { id: "u1" } });
+    const early = PromoMRFeatureBridge.isGraduateOnlyContext();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    return {
+      early,
+      final: PromoMRFeatureBridge.isGraduateOnlyContext(),
+      saved: JSON.parse(localStorage.getItem("pm-auth-context") || "null"),
+      me: state.me ? { role: state.me.role, platform: !!state.me.is_platform } : null,
+    };
+  }, { row, failToken });
+}
+
 test.describe("سياق الدخول (مشرف رئيسي + خريج بنفس الحساب)", () => {
   test.beforeEach(async ({ page }) => { await openSite(page); });
 
@@ -87,6 +112,39 @@ test.describe("سياق الدخول (مشرف رئيسي + خريج بنفس ا
     expect(r.me).toBeNull();
     expect(r.graduateOnly).toBe(true);
     expect(r.saved).toEqual({ uid: "u1", ctx: "graduate" });
+  });
+
+  test("الدخول الفوري من مساحة الخريج يخفي المشرف الرئيسي ويبقيه مخفياً بعد حسم الدور", async ({ page }) => {
+    const r = await runGraduateDoorSignIn(page, { row: PLATFORM });
+    expect(r.early).toBe(true);
+    expect(r.final).toBe(true);
+    expect(r.me).toBeNull();
+    expect(r.saved).toEqual({ uid: "u1", ctx: "graduate" });
+  });
+
+  test("الدخول الفوري لرئيس دفعة يخفي أدواته مؤقتاً ثم يعيدها بعد حسم الدور", async ({ page }) => {
+    const head = { user_id: "u1", role: "super_admin", is_platform: false, promotion_id: "p18" };
+    const r = await runGraduateDoorSignIn(page, { row: head });
+    expect(r.early).toBe(true);
+    expect(r.final).toBe(false);
+    expect(r.me).toEqual({ role: "super_admin", platform: false });
+  });
+
+  test("فشل فحص نوع الحساب بعد دخول الخريج يبقي أدوات الإدارة مخفية احتياطياً", async ({ page }) => {
+    const r = await runGraduateDoorSignIn(page, { row: PLATFORM, failToken: true });
+    expect(r.early).toBe(true);
+    expect(r.final).toBe(true);
+    expect(r.me).toBeNull();
+  });
+
+  test("السياق المحفوظ للخريج يخفي الأدوات قبل اكتمال تحميل ملف الحساب", async ({ page }) => {
+    const r = await page.evaluate(() => {
+      localStorage.setItem("pm-auth-context", JSON.stringify({ uid: "u1", ctx: "graduate" }));
+      state.session = { user: { id: "u1" } };
+      state.graduateOnlyContext = undefined;
+      return PromoMRFeatureBridge.isGraduateOnlyContext();
+    });
+    expect(r).toBe(true);
   });
 
   test("SIGNED_OUT يمسح السياق ويعيد الحالة إلى الوضع العام", async ({ page }) => {

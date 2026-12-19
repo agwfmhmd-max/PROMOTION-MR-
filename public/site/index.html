@@ -3321,16 +3321,41 @@ function currentAuthContext(uid) {
   } catch (_) {}
   return "admin";
 }
+function storedAuthContextIsGraduate() {
+  try {
+    const value = JSON.parse(localStorage.getItem(AUTH_CTX_KEY) || "null");
+    const uid = state.session?.user?.id;
+    return !!(value && value.ctx === "graduate" && (!uid || value.uid === uid));
+  } catch (_) { return false; }
+}
+function isGraduateOnlyContext() {
+  return state.graduateOnlyContext === true || (state.graduateOnlyContext === undefined && storedAuthContextIsGraduate());
+}
+async function resolveGraduateOnlyAfterSignIn(session) {
+  const uid = session?.user?.id;
+  if (!uid) return;
+  let graduateOnly = true;
+  try {
+    await getTenantAccessToken();
+    const { data, error } = await rawFrom("admins").select("is_platform").eq("user_id", uid).maybeSingle();
+    if (!error) graduateOnly = !!(data && data.is_platform);
+  } catch (_) { /* تعذر التحقق: يبقى الإخفاء احتياطياً */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem(AUTH_CTX_KEY) || "null");
+    if (!saved || saved.uid !== uid || saved.ctx !== "graduate") return;
+  } catch (_) { return; }
+  state.graduateOnlyContext = graduateOnly;
+  announceAuthContext();
+}
 function announceAuthContext() {
-  try { window.dispatchEvent(new CustomEvent("pm:auth-context", { detail: { graduateOnly: state.graduateOnlyContext === true } })); } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent("pm:auth-context", { detail: { graduateOnly: isGraduateOnlyContext() } })); } catch (_) {}
 }
 
 /** Resolve the currently signed-in admin profile. */
 async function loadMe() {
   state.meMismatch = false;
   state.meError = "";
-  state.graduateOnlyContext = false;
-  if (!state.session) { state.me = null; announceAuthContext(); return; }
+  if (!state.session) { state.me = null; state.graduateOnlyContext = false; announceAuthContext(); return; }
   try { await getTenantAccessToken(); } catch (e) {
     const message = String(e?.message || "");
     state.meMismatch = Number(e?.status) === 403 && /غير مخوّل للدخول إلى هذه الدفعة/.test(message);
@@ -3339,8 +3364,10 @@ async function loadMe() {
     announceAuthContext();
     return;
   }
-  const { data } = await rawFrom("admins").select("*").eq("user_id", state.session.user.id).maybeSingle();
+  const { data, error } = await rawFrom("admins").select("*").eq("user_id", state.session.user.id).maybeSingle();
   let me = data || null;
+  state.graduateOnlyContext = error ? storedAuthContextIsGraduate() : false;
+  if (error) me = null;
   /* رئيس دفعة/تخصص تابع لدفعة أخرى لا يدخل لوحة هذه الدفعة (المشرف العام يدخل أي دفعة) */
   if (me && tenantOn() && !me.is_platform && me.promotion_id && me.promotion_id !== TENANT.id) { state.meMismatch = true; me = null; }
   /* المشرف الرئيسي الذي دخل من مساحة الخريج يُعامل كخريج عادي في الواجهة فقط. */
@@ -7895,7 +7922,7 @@ window.PromoMRFeatureBridge = {
   get tenant() { return TENANT; },
   get lang() { return state.lang; },
   setAuthContext: (ctx) => setAuthContextIntent(ctx),
-  isGraduateOnlyContext: () => state.graduateOnlyContext === true,
+  isGraduateOnlyContext: () => isGraduateOnlyContext(),
   canManageGraduates: () => !!state.me && (isPlatform() || isSuper()),
   canAssignGraduateStaff: () => !!state.me && (isPlatform() || (isSuper() && state.me.promotion_id === TENANT.id)),
   toast,
@@ -7915,13 +7942,16 @@ db.auth.onAuthStateChange((event, session) => {
     const intent = liveAuthContextIntent();
     if (intent) {
       persistAuthContext(session.user.id, intent);
-      if (intent === "graduate" && state.me?.is_platform) {
+      if (intent === "graduate") {
         state.graduateOnlyContext = true;
-        state.me = null;
-        try { showPublic(); } catch (_) {}
-        syncHeader();
         announceAuthContext();
-      } else if (intent === "graduate") {
+        if (state.me?.is_platform) {
+          state.me = null;
+          try { showPublic(); } catch (_) {}
+          syncHeader();
+        }
+        void resolveGraduateOnlyAfterSignIn(session);
+      } else {
         state.graduateOnlyContext = false;
         announceAuthContext();
       }

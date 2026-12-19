@@ -28,7 +28,7 @@ test.describe("الموقع المنشور", () => {
     expect(res.status()).toBe(200);
     const m = (await res.text()).match(/iscae-shell-cache-(v\d+)/);
     expect(m, "لم أجد رقم نسخة الكاش").toBeTruthy();
-    const min = Number(process.env.E2E_MIN_CACHE_VERSION || 28);
+    const min = Number(process.env.E2E_MIN_CACHE_VERSION || 29);
     expect(Number(m[1].slice(1))).toBeGreaterThanOrEqual(min);
   });
 });
