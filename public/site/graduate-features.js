@@ -572,6 +572,7 @@
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.session)
           throw new Error(payload.error || "تعذّر إنشاء الحساب.");
+        bridge.setAuthContext?.("graduate");
         result = await bridge.db.auth.setSession({
           access_token: payload.session.access_token,
           refresh_token: payload.session.refresh_token,
@@ -581,7 +582,10 @@
         submit.textContent = retryLabel;
         return notify(bridge, error.message || "تعذّر إنشاء الحساب.", "err");
       }
-    } else result = await bridge.db.auth.signInWithPassword({ email, password });
+    } else {
+      bridge.setAuthContext?.("graduate");
+      result = await bridge.db.auth.signInWithPassword({ email, password });
+    }
     if (result.error) {
       submit.disabled = false;
       submit.textContent = retryLabel;
@@ -2019,6 +2023,7 @@
     return { data: rows, error: null };
   }
   async function openGraduateAdmin(bridge) {
+    if (bridge.isGraduateOnlyContext?.()) return;
     const s = await session(bridge);
     if (!s) return notify(bridge, "يجب تسجيل الدخول بحساب مسؤول الدفعة.", "err");
     const [head, finance, night] = await Promise.all([
@@ -2747,6 +2752,7 @@
     openGraduateAdmin(bridge);
   }
   async function openGraduationPhotoAdmin(bridge) {
+    if (bridge.isGraduateOnlyContext?.()) return;
     const signedIn = await session(bridge);
     if (!signedIn) return notify(bridge, "يجب تسجيل الدخول بحساب مسؤول الدفعة.", "err");
     const isPlatformAdmin = bridge.state?.me?.is_platform === true;
@@ -2847,6 +2853,8 @@
     anchor?.parentNode?.insertBefore(adminButton, anchor);
     const sync = async () => {
       adminButton.hidden = true;
+      photoButton.hidden = true;
+      if (bridge.isGraduateOnlyContext?.()) return;
       try {
         const s = await session(bridge);
         if (!s) return;
@@ -2865,6 +2873,7 @@
           }),
           bridge.db.rpc("can_upload_graduation_photos", { _promotion_id: bridge.tenant.id }),
         ]);
+        if (bridge.isGraduateOnlyContext?.()) { adminButton.hidden = true; photoButton.hidden = true; return; }
         const isHead = head.data === true;
         const isFinance = finance.data === true;
         const isNight = bridge.state?.promo?.night_event_enabled !== false && night.data === true;
@@ -2896,6 +2905,7 @@
       }
     };
     sync();
+    window.addEventListener("pm:auth-context", () => setTimeout(sync, 0));
     const syncLanguage = () => {
       button.textContent = isFrench(bridge) ? "Espace diplômé" : "مساحة الخريج";
       button.setAttribute(

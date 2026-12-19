@@ -18,8 +18,10 @@ const gradStore = {
 };
 async function gradLogin(bridge, identifier, password) {
   const id = String(identifier || "").trim();
-  if (GRAD_EMAIL_RE.test(id))
+  if (GRAD_EMAIL_RE.test(id)) {
+    bridge.setAuthContext?.("graduate");
     return bridge.db.auth.signInWithPassword({ email: id.toLowerCase(), password });
+  }
   const registration = id.toUpperCase();
   if (!/^[A-Z0-9-]{1,64}$/.test(registration)) return { error: new Error("INVALID_CREDENTIALS") };
   let response;
@@ -44,6 +46,7 @@ async function gradLogin(bridge, identifier, password) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.session)
     return { error: new Error(response.status === 429 ? "TOO_MANY" : "INVALID_CREDENTIALS") };
+  bridge.setAuthContext?.("graduate");
   return bridge.db.auth.setSession({
     access_token: payload.session.access_token,
     refresh_token: payload.session.refresh_token,
@@ -322,6 +325,7 @@ function authModal(bridge) {
         throw new Error(
           payload.error || L("تعذّر إنشاء الحساب.", "Impossible de créer le compte."),
         );
+      bridge.setAuthContext?.("graduate");
       result = await bridge.db.auth.setSession({
         access_token: payload.session.access_token,
         refresh_token: payload.session.refresh_token,

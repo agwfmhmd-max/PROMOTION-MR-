@@ -36,5 +36,5 @@ test("stable public logos preload on the next visit without caching signed URLs"
 });
 
 test("logo visual update advances the app-shell cache version", () => {
-  assert.match(serviceWorker, /iscae-shell-cache-v27-logo-guard-stats-hardening-20261218/);
+  assert.match(serviceWorker, /iscae-shell-cache-v28-auth-context-20261219/);
 });

@@ -119,5 +119,5 @@ test("browser: logo guard handles delayed load, failures, stale cache and recove
 });
 
 test("service worker advances the logo-guard cache generation", () => {
-  assert.match(serviceWorker, /iscae-shell-cache-v27-logo-guard-stats-hardening-20261218/);
+  assert.match(serviceWorker, /iscae-shell-cache-v28-auth-context-20261219/);
 });

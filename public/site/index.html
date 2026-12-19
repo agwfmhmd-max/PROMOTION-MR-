@@ -3293,23 +3293,64 @@ async function loadAdmins() {
   state.admins = data || [];
 }
 
+/* يميّز سياق الدخول للتمييز بين واجهة المشرف الرئيسي ومساحة الخريج للحساب نفسه.
+   هذا فصل واجهي فقط؛ صلاحيات الخادم وRLS/RPC تبقى المرجع الأمني. */
+const AUTH_CTX_KEY = "pm-auth-context";
+let authContextIntent = null;
+function setAuthContextIntent(ctx) {
+  authContextIntent = { ctx: ctx === "graduate" ? "graduate" : "admin", until: Date.now() + 60000 };
+}
+function liveAuthContextIntent() {
+  if (authContextIntent && authContextIntent.until > Date.now()) return authContextIntent.ctx;
+  authContextIntent = null;
+  return null;
+}
+function persistAuthContext(uid, ctx) {
+  try { localStorage.setItem(AUTH_CTX_KEY, JSON.stringify({ uid, ctx })); } catch (_) {}
+}
+function clearAuthContext() {
+  authContextIntent = null;
+  try { localStorage.removeItem(AUTH_CTX_KEY); } catch (_) {}
+}
+function currentAuthContext(uid) {
+  const intent = liveAuthContextIntent();
+  if (intent) return intent;
+  try {
+    const value = JSON.parse(localStorage.getItem(AUTH_CTX_KEY) || "null");
+    if (value && value.uid === uid && (value.ctx === "graduate" || value.ctx === "admin")) return value.ctx;
+  } catch (_) {}
+  return "admin";
+}
+function announceAuthContext() {
+  try { window.dispatchEvent(new CustomEvent("pm:auth-context", { detail: { graduateOnly: state.graduateOnlyContext === true } })); } catch (_) {}
+}
+
 /** Resolve the currently signed-in admin profile. */
 async function loadMe() {
   state.meMismatch = false;
   state.meError = "";
-  if (!state.session) { state.me = null; return; }
+  state.graduateOnlyContext = false;
+  if (!state.session) { state.me = null; announceAuthContext(); return; }
   try { await getTenantAccessToken(); } catch (e) {
     const message = String(e?.message || "");
     state.meMismatch = Number(e?.status) === 403 && /غير مخوّل للدخول إلى هذه الدفعة/.test(message);
     state.meError = state.meMismatch ? "" : (message || t("toast_db_error"));
     state.me = null;
+    announceAuthContext();
     return;
   }
   const { data } = await rawFrom("admins").select("*").eq("user_id", state.session.user.id).maybeSingle();
   let me = data || null;
   /* رئيس دفعة/تخصص تابع لدفعة أخرى لا يدخل لوحة هذه الدفعة (المشرف العام يدخل أي دفعة) */
   if (me && tenantOn() && !me.is_platform && me.promotion_id && me.promotion_id !== TENANT.id) { state.meMismatch = true; me = null; }
+  /* المشرف الرئيسي الذي دخل من مساحة الخريج يُعامل كخريج عادي في الواجهة فقط. */
+  if (me && me.is_platform) {
+    const context = currentAuthContext(state.session.user.id);
+    if (liveAuthContextIntent()) persistAuthContext(state.session.user.id, context);
+    if (context === "graduate") { state.graduateOnlyContext = true; me = null; }
+  }
   state.me = me;
+  announceAuthContext();
   if (me && me.is_platform && typeof watchPasswordResetRequests === "function") {
     watchPasswordResetRequests();
     if (new URLSearchParams(location.search).get("reset-requests") === "1" && !state.resetRequestsOpened) {
@@ -3753,6 +3794,7 @@ function loginModal({ platformOnly = false } = {}) {
     e.preventDefault();
     const f = new FormData(e.target);
     const btn = $("#loginBtn"); btn.disabled = true; btn.innerHTML = `<span class="spinner"></span> ${t("btn_login_loading")}`;
+    setAuthContextIntent("admin");
     const { data, error } = await db.auth.signInWithPassword({
       email: String(f.get("email")).trim(), password: String(f.get("password"))
     });
@@ -7852,6 +7894,8 @@ window.PromoMRFeatureBridge = {
   get state() { return state; },
   get tenant() { return TENANT; },
   get lang() { return state.lang; },
+  setAuthContext: (ctx) => setAuthContextIntent(ctx),
+  isGraduateOnlyContext: () => state.graduateOnlyContext === true,
   canManageGraduates: () => !!state.me && (isPlatform() || isSuper()),
   canAssignGraduateStaff: () => !!state.me && (isPlatform() || (isSuper() && state.me.promotion_id === TENANT.id)),
   toast,
@@ -7867,6 +7911,22 @@ init().catch(err => { hidePlatformAdminGate(); console.error(err); toast(t("toas
 
 db.auth.onAuthStateChange((event, session) => {
   tenantTokenCache = { key: "", token: "", until: 0 };
+  if (event === "SIGNED_IN" && session?.user) {
+    const intent = liveAuthContextIntent();
+    if (intent) {
+      persistAuthContext(session.user.id, intent);
+      if (intent === "graduate" && state.me?.is_platform) {
+        state.graduateOnlyContext = true;
+        state.me = null;
+        try { showPublic(); } catch (_) {}
+        syncHeader();
+        announceAuthContext();
+      } else if (intent === "graduate") {
+        state.graduateOnlyContext = false;
+        announceAuthContext();
+      }
+    }
+  }
   if (session && TENANT.id) setTimeout(() => getTenantAccessToken().then(token => db.realtime.setAuth(token)).catch(err => console.warn("tenant realtime auth", err)), 0);
   if (event === "SIGNED_IN" && pushSupported() && Notification.permission === "granted") {
     setTimeout(async () => {
@@ -7887,6 +7947,7 @@ db.auth.onAuthStateChange((event, session) => {
     }, 0);
   }
   if (event === "SIGNED_OUT") {
+    clearAuthContext(); state.graduateOnlyContext = false; announceAuthContext();
     state.session = null; state.me = null; syncHeader();
     /* عند الخروج يُفصل الجهاز عن الحساب السابق حتى لا تصله إشعارات خاصة بحساب لم يعد مسجلاً هنا. */
     if (pushSupported()) setTimeout(async () => {

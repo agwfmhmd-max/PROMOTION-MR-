@@ -210,6 +210,8 @@
   }
   async function staffOverview() {
     try {
+      var gb = br();
+      if (gb && gb.isGraduateOnlyContext && gb.isGraduateOnlyContext()) return null;
       var d = dbc();
       var r = await d.rpc("get_night_event_overview", { _promotion_id: promoId() });
       return r.error ? null : r.data || [];
