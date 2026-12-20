@@ -1949,6 +1949,7 @@ const I18N = {
   toast_csv_downloaded:{ar:"تم تنزيل ملف CSV",fr:"Fichier CSV téléchargé"},
   toast_excel_downloaded:{ar:"تم تنزيل ملف Excel",fr:"Fichier Excel téléchargé"},
   toast_pdf_preparing:{ar:"جارٍ تجهيز ملف PDF",fr:"Préparation du fichier PDF..."},
+  err_search_rate_limited:{ar:"محاولات بحث كثيرة في وقت قصير. انتظر دقيقة ثم حاول مجدداً.",fr:"Trop de recherches en peu de temps. Attendez une minute puis réessayez."},
   toast_db_error:{ar:"تعذر الاتصال بقاعدة البيانات",fr:"Connexion à la base de données impossible"},
   pdf_students_count:{ar:"عدد الطلاب: {n}",fr:"Nombre d'étudiants : {n}"},
   pdf_print_date:{ar:"تاريخ الطباعة: {date}",fr:"Date d'impression : {date}"},
@@ -3644,7 +3645,8 @@ async function runSearch(fromUser) {
   if (seq !== searchSeq) return;
   if (error) {
     console.error("[Search] search_student RPC failed", error);
-    box.innerHTML = `<div class="gempty" role="alert"><b>${t("toast_db_error")}</b></div>`;
+    const limited = /RATE_LIMITED/i.test(String((error && (error.message || error.details || error.hint)) || ""));
+    box.innerHTML = `<div class="gempty" role="alert"><b>${t(limited ? "err_search_rate_limited" : "toast_db_error")}</b></div>`;
     return;
   }
   let st = mergeStudentWithLocalFresh(Array.isArray(data) ? data[0] : data);
@@ -4217,7 +4219,7 @@ function studentModal(student, specs) {
   const btnPick = m.querySelector("#stPhotoPick");
   const btnDel = m.querySelector("#stPhotoDel");
   const paintThumb = (src) => {
-    thumb.innerHTML = src ? `<img src="${src}" alt="" />` : `<span>${t("photo_none")}</span>`;
+    thumb.innerHTML = src ? `<img src="${esc(src)}" alt="" />` : `<span>${t("photo_none")}</span>`;
     btnDel.classList.toggle("hidden", !src);
     btnPick.textContent = src ? t("photo_replace") : t("photo_choose");
   };

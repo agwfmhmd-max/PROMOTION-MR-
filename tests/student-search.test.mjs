@@ -147,3 +147,17 @@ test("client trusts tenant-scoped RPC results rather than dropping rows absent f
   assert.doesNotMatch(site, /state\.students\.some\(s => \(x\.id/);
   assert.match(site, /\[Search\] search_student RPC failed/);
 });
+
+test("search presents a localized rate-limit message when the RPC reports RATE_LIMITED", () => {
+  assert.ok(
+    site.includes(
+      'const limited = /RATE_LIMITED/i.test(String((error && (error.message || error.details || error.hint)) || ""));',
+    ),
+  );
+  assert.match(site, /err_search_rate_limited:\{ar:"[^"]+",fr:"[^"]+"\}/);
+  assert.ok(site.includes('t(limited ? "err_search_rate_limited" : "toast_db_error")'));
+});
+
+test("student photo preview escapes the URL before inserting it into HTML", () => {
+  assert.ok(site.includes('thumb.innerHTML = src ? `<img src="${esc(src)}" alt="" />` :'));
+});
