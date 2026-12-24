@@ -4,7 +4,7 @@ const STUB = `
 (function(){
   const q=()=>{const o={then:(r)=>r({data:null,error:null})};return new Proxy(o,{get:(t,k)=>k==='then'?t.then:()=>q()})};
   window.supabase={createClient:()=>({
-    from:(t)=>(window.__stubFrom?window.__stubFrom(t):q()), rpc:()=>q(),
+    from:(t)=>(window.__stubFrom?window.__stubFrom(t):q()), rpc:(n,a)=>{(window.__rpcCalls=window.__rpcCalls||[]).push([n,a]);return window.__stubRpc?window.__stubRpc(n,a):q()},
     auth:{getSession:()=>Promise.resolve({data:{session:null}}),onAuthStateChange:(cb)=>{window.__authListeners=window.__authListeners||[];window.__authListeners.push(cb);return {data:{subscription:{unsubscribe(){}}}}},getUser:()=>Promise.resolve({data:{user:null}})},
     channel:()=>({on(){return this},subscribe(){return this}}), removeChannel(){},
     functions:{invoke:()=>q()}, storage:{from:()=>({createSignedUrl:()=>q()})}

@@ -13,7 +13,9 @@
     "test:student-search": "node --test tests/student-search.test.mjs",
     "test:e2e": "playwright test",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^1.0.2",

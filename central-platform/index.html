@@ -96,6 +96,25 @@
   .promo-card{content-visibility:auto;contain-intrinsic-size:auto 96px}
 @media (max-width:820px),(prefers-reduced-motion:reduce){*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+    /* شارة المطوّر MDA — مضيئة */
+    .footer a.mda{align-self:center;width:fit-content;max-width:100%;position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:8px 20px 8px 15px;min-height:42px;border-radius:999px;font-size:13px;font-weight:900;letter-spacing:.3em;text-decoration:none;color:var(--gold-soft);border:1.5px solid transparent;
+      background:linear-gradient(#0c1424,#0c1424) padding-box,linear-gradient(120deg,var(--gold),#8fb4ff,var(--gold)) border-box;background-size:100% 100%,220% 100%;
+      box-shadow:0 0 0 1px rgba(214,188,120,.22),0 8px 26px -10px rgba(214,188,120,.75),0 0 26px -6px rgba(143,180,255,.55);transition:transform .28s ease,box-shadow .28s ease;animation:mdaPulse 3.4s ease-in-out infinite,mdaBorder 7s linear infinite}
+    .footer a.mda::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(110deg,transparent 32%,rgba(255,255,255,.4) 50%,transparent 68%);transform:translateX(-130%);animation:mdaShine 5s ease-in-out infinite}
+    .footer a.mda .mda-ic{width:17px;height:17px;flex:none;color:var(--gold);filter:drop-shadow(0 0 5px rgba(214,188,120,.8))}
+    .footer a.mda .mda-t{background:linear-gradient(90deg,var(--gold),#cfe0ff,var(--gold));background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 7px rgba(214,188,120,.55));animation:mdaFlow 6s linear infinite}
+    .footer a.mda:hover,.footer a.mda:focus-visible{transform:translateY(-2px) scale(1.04);box-shadow:0 0 0 1px rgba(214,188,120,.45),0 12px 34px -8px rgba(214,188,120,.9),0 0 38px -2px rgba(143,180,255,.75)}
+    .footer a.mda:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+    .footer a.mda.is-static{cursor:default}.footer a.mda.is-static:hover{transform:none}
+    body.light .footer a.mda{color:#735d27;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(120deg,#b8923a,#4a6fb5,#b8923a) border-box;background-size:100% 100%,220% 100%;box-shadow:0 0 0 1px rgba(184,146,58,.25),0 8px 24px -10px rgba(184,146,58,.7),0 0 22px -6px rgba(74,111,181,.45)}
+    body.light .footer a.mda .mda-ic{color:#b8923a;filter:drop-shadow(0 0 4px rgba(184,146,58,.6))}
+    body.light .footer a.mda .mda-t{background:linear-gradient(90deg,#9a7424,#3f63a8,#9a7424);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 6px rgba(184,146,58,.4))}
+    @keyframes mdaPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12) saturate(1.1)}}
+    @keyframes mdaBorder{to{background-position:0 0,220% 0}}
+    @keyframes mdaShine{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+    @keyframes mdaFlow{to{background-position:220% 0}}
+    @media(prefers-reduced-motion:reduce){.footer a.mda,.footer a.mda::before,.footer a.mda .mda-t{animation:none!important}}
+    @media(forced-colors:active){.footer a.mda .mda-t{background:none;-webkit-text-fill-color:currentColor;color:CanvasText;filter:none}.footer a.mda{border:2px solid CanvasText;background:Canvas;box-shadow:none}}
 </style>
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.promomr.com/#website","url":"https://www.promomr.com/","name":"PROMO MR","alternateName":["Promotion MR","Promo MR","PromoMR","منصة PROMO MR"],"inLanguage":["ar","fr"],"description":"Plateforme des promotions et diplômés en Mauritanie — منصة الدفعات والخريجين في موريتانيا"},{"@type":"Organization","@id":"https://www.promomr.com/#organization","name":"PROMO MR","url":"https://www.promomr.com/","logo":"https://www.promomr.com/promo-mr-logo.png","areaServed":{"@type":"Country","name":"Mauritania"},"founder":{"@type":"Person","name":"Mohamed Dah Agove"}}]}</script>
 </head>
@@ -126,7 +145,7 @@
         </form>
       </section></dialog>
     </main>
-    <footer class="footer"><span>PROMO MR · Mauritanie</span><a href="https://wa.me/22220479962" target="_blank" rel="noopener noreferrer">MDA · WhatsApp</a><span>© <span id="year"></span> PROMO MR</span></footer>
+    <footer class="footer"><span>PROMO MR · Mauritanie</span><a class="mda" id="mdaBadge" href="https://wa.me/22220479962" target="_blank" rel="noopener noreferrer" aria-label="MDA — WhatsApp"><svg class="mda-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.5 8.5 0 1 1 21 11.5Z"/></svg><span class="mda-t">MDA</span></a><span>© <span id="year"></span> PROMO MR</span></footer>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
   <script>
@@ -138,6 +157,11 @@
       /* ===== سرعة صفحة الدفعات: جلب مبكر + كاش محلي + عدم إعادة الرسم بلا تغيّر ===== */
       const LIST_CACHE_KEY="promo-mr-list-cache-v1";let lastListSig="",listBooted=false,reloadTimer=0,hydrating=false;
       function readListCache(){try{const v=JSON.parse(localStorage.getItem(LIST_CACHE_KEY)||"null");return Array.isArray(v)&&v.length?v:null}catch(_){return null}}
+      const SITE_CREDIT_KEY="pm-site-credit",SITE_CREDIT_ICONS={whatsapp:'<path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.5 8.5 0 1 1 21 11.5Z"/>',url:'<path d="M10 14a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 5.43"/><path d="M14 10a5 5 0 0 0-7.07 0L4.1 12.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/>',none:'<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/>'};
+      function normalizeSiteCredit(c){const label=String(c&&c.label||"").trim().slice(0,16)||"MDA",mode=c&&["whatsapp","url","none"].includes(c.mode)?c.mode:"whatsapp";return{label,mode,whatsapp:String(c&&c.whatsapp||"").replace(/\D/g,"")||null,url:c&&/^https?:\/\/\S+$/i.test(String(c.url||""))?String(c.url):null}}
+      let siteCredit=(()=>{try{return normalizeSiteCredit(JSON.parse(localStorage.getItem(SITE_CREDIT_KEY)||"null")||{label:"MDA",mode:"whatsapp",whatsapp:"22220479962"})}catch(_){return normalizeSiteCredit({label:"MDA",mode:"whatsapp",whatsapp:"22220479962"})}})();
+      function renderSiteCredit(){const el=document.getElementById("mdaBadge");if(!el)return;const c=siteCredit,href=c.mode==="whatsapp"&&c.whatsapp?"https://wa.me/"+c.whatsapp:c.mode==="url"&&c.url?c.url:"";el.querySelector(".mda-ic").innerHTML=SITE_CREDIT_ICONS[href?c.mode:"none"];el.querySelector(".mda-t").textContent=c.label;if(href){el.href=href;el.target="_blank";el.rel="noopener noreferrer";el.classList.remove("is-static");el.removeAttribute("role");el.setAttribute("aria-label",c.label+" — "+(c.mode==="whatsapp"?"WhatsApp":href.replace(/^https?:\/\//,"")))}else{el.removeAttribute("href");el.removeAttribute("target");el.removeAttribute("rel");el.classList.add("is-static");el.setAttribute("role","img");el.setAttribute("aria-label",c.label)}}
+      async function loadSiteCredit(){try{const r=await fetch(SUPABASE_URL+"/rest/v1/rpc/get_site_credit",{method:"POST",headers:{apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"content-type":"application/json"},body:"{}"});if(!r.ok)return;const data=await r.json(),row=Array.isArray(data)?data[0]:data;if(!row)return;siteCredit=normalizeSiteCredit(row);try{localStorage.setItem(SITE_CREDIT_KEY,JSON.stringify(siteCredit))}catch(_){}renderSiteCredit()}catch(_){}}
       function fetchPromotionsRaw(){return fetch(SUPABASE_URL+"/rest/v1/rpc/get_public_promotions",{method:"POST",headers:{apikey:SUPABASE_ANON_KEY,Authorization:"Bearer "+SUPABASE_ANON_KEY,"content-type":"application/json"},body:"{}",cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
       let earlyList=fetchPromotionsRaw().catch(()=>null);
       function cachedLogo(path){const c=logoUrlCache.get(String(path||"").trim());return c&&c.until>Date.now()+30000?c.url:""}
@@ -204,6 +228,7 @@
       document.getElementById("year").textContent=new Date().getFullYear();setLang(lang);{
         const cached=readListCache();
         if(cached&&!items){items=cached.map(p=>({...p,directory_logo_url:cachedLogo(p.promo_logo_url)}));lastListSig=JSON.stringify(cached);renderPromotions();listBooted=true}
+        renderSiteCredit();loadSiteCredit();
         loadPromotions(true);
         const startClient=()=>{
           if(!window.supabase){return}

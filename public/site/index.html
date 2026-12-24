@@ -1289,6 +1289,33 @@ html.dark .topnav a[aria-current="true"],html.dark .topnav a:hover{background:va
 .scroll-reveal{opacity:0;transform:translateY(24px) scale(.99);transition:opacity .65s cubic-bezier(.22,.8,.2,1),transform .65s cubic-bezier(.22,.8,.2,1);transition-delay:var(--reveal-delay,0ms);will-change:opacity,transform}
 .scroll-reveal.is-visible{opacity:1;transform:translateY(0) scale(1)}
 @media(prefers-reduced-motion:reduce){.scroll-reveal{opacity:1;transform:none;transition:none;will-change:auto}}
+/* ===== شارة المطوّر (MDA): مضيئة، تدعم الفاتح/الداكن وكل لوحات الألوان ===== */
+footer a.mda{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:9px;margin-top:16px;padding:8px 20px 8px 15px;min-height:42px;border-radius:999px!important;font-size:13px;font-weight:900;letter-spacing:.3em;text-decoration:none;cursor:pointer;
+  border:1.5px solid transparent!important;
+  background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(120deg,var(--gold),var(--primary),var(--gold)) border-box!important;background-size:100% 100%,220% 100%!important;
+  box-shadow:0 0 0 1px color-mix(in oklab,var(--gold) 22%,transparent),0 8px 26px -10px color-mix(in oklab,var(--gold) 75%,transparent),0 0 26px -6px color-mix(in oklab,var(--primary) 60%,transparent)!important;
+  transition:transform .28s var(--ease,ease),box-shadow .28s ease;animation:mdaPulse 3.4s ease-in-out infinite,mdaBorder 7s linear infinite}
+footer a.mda::before{content:"";position:absolute;inset:0;z-index:-1;width:auto;height:auto;border-radius:inherit;background:linear-gradient(110deg,transparent 32%,color-mix(in oklab,#fff 55%,transparent) 50%,transparent 68%);transform:translateX(-130%);animation:mdaShine 5s ease-in-out infinite;opacity:1}
+footer a.mda::after{content:none!important}
+footer a.mda .mda-ic{width:17px;height:17px;flex:none;color:var(--gold);filter:drop-shadow(0 0 5px color-mix(in oklab,var(--gold) 80%,transparent))}
+footer a.mda .mda-t{background:linear-gradient(90deg,color-mix(in oklab,var(--gold) 50%,#000),var(--text),color-mix(in oklab,var(--gold) 50%,#000));background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 7px color-mix(in oklab,var(--gold) 55%,transparent));animation:mdaFlow 6s linear infinite}
+footer a.mda:hover,footer a.mda:focus-visible{transform:translateY(-2px) scale(1.04);letter-spacing:.3em;text-shadow:none!important;box-shadow:0 0 0 1px color-mix(in oklab,var(--gold) 45%,transparent),0 12px 34px -8px color-mix(in oklab,var(--gold) 90%,transparent),0 0 38px -2px color-mix(in oklab,var(--primary) 75%,transparent)!important}
+footer a.mda:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+footer a.mda.is-static{cursor:default}
+footer a.mda.is-static:hover{transform:none}
+html.dark footer a.mda .mda-t{background-image:linear-gradient(90deg,#fff3c4,var(--gold),#ffffff,var(--gold),#fff3c4)}
+html.dark footer a.mda{background:linear-gradient(color-mix(in oklab,var(--surface) 92%,#000),color-mix(in oklab,var(--surface) 92%,#000)) padding-box,linear-gradient(120deg,var(--gold),var(--primary-soft,var(--primary)),var(--gold)) border-box!important;background-size:100% 100%,220% 100%!important}
+@keyframes mdaPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12) saturate(1.1)}}
+@keyframes mdaBorder{to{background-position:0 0,220% 0}}
+@keyframes mdaShine{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+@keyframes mdaFlow{to{background-position:220% 0}}
+@media(prefers-reduced-motion:reduce){footer a.mda,footer a.mda::before,footer a.mda .mda-t{animation:none!important}}
+@media(forced-colors:active),(prefers-contrast:more){footer a.mda .mda-t{background:none;-webkit-text-fill-color:currentColor;color:CanvasText;filter:none}footer a.mda{border:2px solid CanvasText!important;background:Canvas!important;box-shadow:none!important}}
+</style>
+</head>
+<body>
+
+
 </style>
 </head>
 <body>
@@ -1400,7 +1427,7 @@ html.dark .topnav a[aria-current="true"],html.dark .topnav a:hover{background:va
   <div class="container footer-inner">
     <button class="btn btn-ghost btn-sm" id="btnFooterLogin" data-i18n="footer_login">دخول المشرفين ←</button>
     <div class="foot2"><b><span id="footerInstitutionShort">Graduation</span> — <span id="footerPromoLabel">Promotion</span></b><span id="footerInst"></span><span id="footerCountry"></span> · © <span id="footerYear">2026</span> <span id="footerRights"></span>
-      <a class="mda" href="https://wa.me/22220479962" target="_blank" rel="noopener noreferrer" aria-label="MDA — WhatsApp">MDA</a></div>
+      <a class="mda" id="mdaBadge" href="https://wa.me/22220479962" target="_blank" rel="noopener noreferrer" aria-label="MDA — WhatsApp"><svg class="mda-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.5 8.5 0 1 1 21 11.5Z"/></svg><span class="mda-t">MDA</span></a></div>
   </div>
 </footer>
 
@@ -2477,6 +2504,90 @@ function toast(msg, type = "ok") {
   setTimeout(() => el.remove(), 3200);
 }
 
+/* ---- شارة المطوّر (MDA) في التذييل: يضبطها المشرف الرئيسي (واتساب / رابط / بلا رابط) ---- */
+const SITE_CREDIT_DEFAULT = { label: "MDA", mode: "whatsapp", whatsapp: "22220479962", url: null };
+const SITE_CREDIT_KEY = "pm-site-credit";
+function normalizeSiteCredit(c) {
+  const label = String((c && c.label) || "").trim().slice(0, 16) || "MDA";
+  const mode = c && ["whatsapp", "url", "none"].includes(c.mode) ? c.mode : "whatsapp";
+  return { label, mode, whatsapp: String((c && c.whatsapp) || "").replace(/\D/g, "") || null, url: c && /^https?:\/\/\S+$/i.test(String(c.url || "")) ? String(c.url) : null };
+}
+let siteCredit = (() => { try { return normalizeSiteCredit(JSON.parse(localStorage.getItem(SITE_CREDIT_KEY) || "null") || SITE_CREDIT_DEFAULT); } catch (_) { return { ...SITE_CREDIT_DEFAULT }; } })();
+function siteCreditHref(c) {
+  if (c.mode === "whatsapp" && c.whatsapp) return `https://wa.me/${c.whatsapp}`;
+  if (c.mode === "url" && c.url) return c.url;
+  return "";
+}
+const SITE_CREDIT_ICONS = {
+  whatsapp: '<path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.5 8.5 0 1 1 21 11.5Z"/>',
+  url: '<path d="M10 14a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 5.43"/><path d="M14 10a5 5 0 0 0-7.07 0L4.1 12.83a5 5 0 0 0 7.07 7.07l1.33-1.33"/>',
+  none: '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/>'
+};
+function renderSiteCreditBadge() {
+  const el = $("#mdaBadge");
+  if (el) {
+    const c = siteCredit, href = siteCreditHref(c);
+    el.querySelector(".mda-ic").innerHTML = SITE_CREDIT_ICONS[href ? c.mode : "none"];
+    el.querySelector(".mda-t").textContent = c.label;
+    if (href) {
+      el.href = href; el.target = "_blank"; el.rel = "noopener noreferrer"; el.classList.remove("is-static"); el.removeAttribute("role");
+      el.setAttribute("aria-label", `${c.label} — ${c.mode === "whatsapp" ? "WhatsApp" : href.replace(/^https?:\/\//, "")}`);
+    } else {
+      el.removeAttribute("href"); el.removeAttribute("target"); el.removeAttribute("rel"); el.classList.add("is-static");
+      el.setAttribute("role", "img"); el.setAttribute("aria-label", c.label);
+    }
+  }
+  const fr = $("#footerRights");
+  if (fr && state.promo && state.promo.number != null) fr.textContent = `${t("foot_rights")} ${siteCredit.label} & Promo ${state.promo.number}`;
+}
+async function loadSiteCredit() {
+  try {
+    const { data, error } = await db.rpc("get_site_credit");
+    const row = Array.isArray(data) ? data[0] : data;
+    if (error || !row) return;
+    siteCredit = normalizeSiteCredit(row);
+    try { localStorage.setItem(SITE_CREDIT_KEY, JSON.stringify(siteCredit)); } catch (_) {}
+    renderSiteCreditBadge();
+  } catch (_) {}
+}
+function openSiteCreditAdmin() {
+  if (!isPlatform()) return;
+  const c = siteCredit;
+  const m = openModal(`<div class="modal" style="max-width:520px;width:96vw"><div class="modal-head"><h3>شارة المطوّر في التذييل</h3><button class="icon-btn" data-close>×</button></div>
+    <div class="modal-body" id="scBody">
+      <p class="muted" style="font-size:13px;margin-bottom:12px">تظهر هذه الشارة المضيئة في تذييل كل الدفعات وموقع المنصة. اختر ما يحدث عند الضغط عليها.</p>
+      <div class="field"><label>النص الظاهر (حتى 16 حرفاً)</label><input id="scLabel" maxlength="16" value="${esc(c.label)}" dir="ltr"></div>
+      <div class="field"><label>عند الضغط عليها</label>
+        <select id="scMode"><option value="whatsapp"${c.mode === "whatsapp" ? " selected" : ""}>فتح محادثة واتساب</option><option value="url"${c.mode === "url" ? " selected" : ""}>الانتقال إلى رابط</option><option value="none"${c.mode === "none" ? " selected" : ""}>بلا رابط (شارة فقط)</option></select></div>
+      <div class="field" id="scWaWrap"><label>رقم واتساب (بصيغة دولية بلا + مثل 22220479962)</label><input id="scWa" inputmode="tel" dir="ltr" value="${esc(c.whatsapp || "")}" placeholder="22220479962"></div>
+      <div class="field" id="scUrlWrap"><label>الرابط (يبدأ بـ https://)</label><input id="scUrl" inputmode="url" dir="ltr" value="${esc(c.url || "")}" placeholder="https://example.com"></div>
+      <div style="margin-top:6px"><small class="muted">معاينة:</small><div style="text-align:center;padding:14px 0"><footer style="background:none;border:0;padding:0"><a class="mda is-static" id="scPreview" role="img"><svg class="mda-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg><span class="mda-t"></span></a></footer></div></div>
+    </div>
+    <div class="actions"><button type="button" class="btn btn-ghost" data-close>إلغاء</button><button type="button" class="btn btn-primary" id="scSave">حفظ</button></div></div>`);
+  m.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModals);
+  const q = sel => m.querySelector(sel);
+  const sync = () => {
+    const mode = q("#scMode").value;
+    q("#scWaWrap").hidden = mode !== "whatsapp"; q("#scUrlWrap").hidden = mode !== "url";
+    q("#scPreview .mda-t").textContent = q("#scLabel").value.trim() || "MDA";
+    q("#scPreview .mda-ic").innerHTML = SITE_CREDIT_ICONS[mode];
+  };
+  ["#scMode", "#scLabel"].forEach(id => { q(id).oninput = sync; q(id).onchange = sync; });
+  sync();
+  q("#scSave").onclick = async () => {
+    const label = q("#scLabel").value.trim(), mode = q("#scMode").value, whatsapp = q("#scWa").value.trim(), url = q("#scUrl").value.trim();
+    if (!label) return toast("اكتب النص الظاهر على الشارة.", "err");
+    if (mode === "whatsapp" && !/^\+?[0-9\s-]{7,20}$/.test(whatsapp)) return toast("رقم واتساب غير صالح (أرقام فقط بصيغة دولية).", "err");
+    if (mode === "url" && !/^https?:\/\/\S+$/i.test(url)) return toast("الرابط يجب أن يبدأ بـ https:// أو http://", "err");
+    const btn = q("#scSave"); btn.disabled = true;
+    const { error } = await db.rpc("platform_set_site_credit", { _label: label, _mode: mode, _whatsapp: mode === "whatsapp" ? whatsapp : null, _url: mode === "url" ? url : null });
+    btn.disabled = false;
+    if (error) return toast(/FORBIDDEN/.test(error.message) ? "هذه الصلاحية للمشرف الرئيسي فقط." : /INVALID/.test(error.message) ? "بيانات غير صالحة، راجع الحقول." : error.message, "err");
+    siteCredit = normalizeSiteCredit({ label, mode, whatsapp, url });
+    try { localStorage.setItem(SITE_CREDIT_KEY, JSON.stringify(siteCredit)); } catch (_) {}
+    renderSiteCreditBadge(); closeModals(); toast("تم حفظ شارة التذييل.");
+  };
+}
 function openModal(html) {
   const wrap = document.createElement("div");
   wrap.className = "overlay";
@@ -2830,7 +2941,7 @@ function applyBranding() {
   applyRegistrationFormatUI();
   const clr = $("#searchClear"); if (clr) clr.setAttribute("aria-label", t("search_clear"));
   set("#eventsSubtitle", t("events_subtitle", { promo }));
-  set("#footerPromoLabel", promo); set("#footerInstitutionShort", short); set("#footerRights", `${t("foot_rights")} MDA & Promo ${state.promo.number}`);
+  set("#footerPromoLabel", promo); set("#footerInstitutionShort", short); set("#footerRights", `${t("foot_rights")} ${siteCredit.label} & Promo ${state.promo.number}`);
   set("#footerInst", institution); set("#footerCountry", countryText);
   const profileLogo = $("#profileInstitutionLogo"); if (profileLogo) setGuardedLogo(profileLogo, institutionLogoURL(), institution);
   renderHeroLogo();
@@ -7241,7 +7352,7 @@ async function renderPromosTab(panel) {
   catch (e) { panel.innerHTML = `<div class="panel-head"><h2>${t("promos_title")}</h2></div><div class="empty">${isMissingRelation(e) ? t("promos_err_missing") : esc(e.message || e)}</div>`; return; }
   if (state.tab !== "promos") return;
   panel.innerHTML = `
-    <div class="panel-head"><h2>${t("promos_title")}</h2><button class="btn btn-primary btn-sm" id="newPromo">${t("promos_new")}</button></div>
+    <div class="panel-head"><h2>${t("promos_title")}</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="siteCreditBtn" type="button">شارة التذييل (MDA)</button><button class="btn btn-primary btn-sm" id="newPromo">${t("promos_new")}</button></div></div>
     <p class="muted" style="font-size:13px;margin-bottom:16px">${t("promos_intro")}</p>
     ${d.institutions_ready ? "" : `<div class="empty" role="status" style="margin-bottom:14px">${t("promos_institution_migration")}</div>`}
     <div class="promo-cards">${d.list.map(p => {
@@ -7279,6 +7390,7 @@ async function renderPromosTab(panel) {
     }).join("") || `<div class="empty">${t("promos_empty")}</div>`}</div>`;
 
   $("#newPromo").onclick = () => promoCreateModal(d);
+  const scb = $("#siteCreditBtn"); if (scb) scb.onclick = openSiteCreditAdmin;
   $$('[data-copy]', panel).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t("link_copied")); } catch (e) { window.prompt(b.dataset.copy, b.dataset.copy); } });
   $$('[data-addhead]', panel).forEach(b => b.onclick = () => promoHeadModal(d.list.find(x => x.id === b.dataset.addhead)));
   $$('[data-regmask]', panel).forEach(b => b.onclick = () => promoRegistrationMaskModal(d.list.find(x => x.id === b.dataset.regmask)));
@@ -7892,6 +8004,8 @@ async function init() {
   /* الزمن الحقيقي لا يعطّل أول عرض: يُفتح بعد المصادقة وبفارق عشوائي */
   realtimeAuthPromise.then(() => setTimeout(subscribePromoBrandRealtime, 3500 + Math.floor(Math.random() * 2500)));
   trackVisit();
+  renderSiteCreditBadge();
+  loadSiteCredit();
   applyBranding();
   if (state.session && !platformEntryMode) {
     await loadMe();
