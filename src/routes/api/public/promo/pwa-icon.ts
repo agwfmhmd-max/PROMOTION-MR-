@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { fetchPromoLogoBytes, promoLogoStoragePath, resolvePromoPwa } from "@/lib/promo-pwa";
+import {
+  cloudinaryPwaIconUrl,
+  STATIC_PWA_ICONS,
+  type PwaIconKind,
+} from "@/lib/pwa-manifest-helpers";
 
 function xml(value: string): string {
   return value.replace(
@@ -34,6 +39,34 @@ export const Route = createFileRoute("/api/public/promo/pwa-icon")({
             });
           const { promotion, institution } = resolved;
           const short = institution?.short_name || "Promotion";
+          /* أيقونة PNG مربعة من شعار الدفعة (للهاتف والحاسوب). عند أي فشل نرجع للأيقونة الثابتة الصالحة. */
+          if (new URL(request.url).searchParams.get("fmt") === "png") {
+            const rawKind = new URL(request.url).searchParams.get("size");
+            const kind: PwaIconKind =
+              rawKind === "192" || rawKind === "maskable" ? rawKind : "512";
+            const target = cloudinaryPwaIconUrl(promotion.logo_url, kind);
+            if (target) {
+              const upstream = await fetch(target, { cache: "no-store" }).catch(() => null);
+              const type = ((upstream?.headers.get("content-type") ?? "").split(";")[0] ?? "").toLowerCase();
+              if (upstream?.ok && type === "image/png") {
+                const bytes = new Uint8Array(await upstream.arrayBuffer());
+                if (bytes.length > 0 && bytes.length < 1024 * 1024) {
+                  return new Response(bytes, {
+                    headers: {
+                      "content-type": "image/png",
+                      "cache-control": "public, max-age=900",
+                      "x-content-type-options": "nosniff",
+                      vary: "Host",
+                    },
+                  });
+                }
+              }
+            }
+            return new Response(null, {
+              status: 302,
+              headers: { location: STATIC_PWA_ICONS[kind].src, "cache-control": "public, max-age=300" },
+            });
+          }
           const storagePath = promoLogoStoragePath(promotion.logo_url);
           const image = storagePath ? await fetchPromoLogoBytes(storagePath) : null;
           const svg = image

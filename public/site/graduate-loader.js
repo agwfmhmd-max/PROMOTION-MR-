@@ -4,7 +4,14 @@
    إن لم تنطبق التعديلات كلها (تغيّر الملف الأصلي) يُحمَّل الملف الأصلي كما هو دون أي تعديل. */
 (function () {
   "use strict";
-  var SRC = "/site/graduate-features.js";
+  /* رقم النسخة يأتي من وسم السكربت (?v=) فيُكسر أي كاش وسيط عند كل إصدار */
+  var BUILD = "";
+  try {
+    var cs = document.currentScript && document.currentScript.src;
+    var bm = cs && /[?&]v=([\w.-]+)/.exec(cs);
+    if (bm) BUILD = bm[1];
+  } catch (e) {}
+  var SRC = "/site/graduate-features.js" + (BUILD ? "?v=" + BUILD : "");
   var HELPER =
     "\n  const __pmPairCache = new WeakMap();\n" +
     "  function __pmTr(text, pairs) {\n" +
@@ -342,7 +349,7 @@
     document.body.appendChild(s);
   }
 
-  var AUTH_SRC = "/site/graduate-auth.block.js";
+  var AUTH_SRC = "/site/graduate-auth.block.js" + (BUILD ? "?v=" + BUILD : "");
   Promise.all([
     fetch(SRC, { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);

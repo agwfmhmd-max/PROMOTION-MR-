@@ -99,7 +99,7 @@ window.__pmLibs={xlsx:"https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.m
 window.__pmLoadScript=(function(){var m=new Map();return function(src){if(m.has(src))return m.get(src);var p=new Promise(function(res,rej){var s=document.createElement("script");s.src=src;s.async=true;s.onload=function(){res()};s.onerror=function(){m.delete(src);rej(new Error("SCRIPT_LOAD_FAILED:"+src))};document.head.appendChild(s)});m.set(src,p);return p}})();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="/site/cloudinary-media.js"></script>
+<script src="/site/cloudinary-media.js?v=32"></script>
 
 
   <script src="/site/qrcode.min.js"></script>
@@ -8104,8 +8104,8 @@ db.auth.onAuthStateChange((event, session) => {
 });
 </script>
 
-<script src="/site/graduate-loader.js" defer></script>
-<script src="/site/graduation-photos.js" defer></script>
-<script src="/site/payment-invoices.js" defer></script>
+<script src="/site/graduate-loader.js?v=32" defer></script>
+<script src="/site/graduation-photos.js?v=32" defer></script>
+<script src="/site/payment-invoices.js?v=32" defer></script>
 </body>
 </html>

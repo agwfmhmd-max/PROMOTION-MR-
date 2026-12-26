@@ -1,11 +1,13 @@
 // Developer: Mohamed Dah Agove
-const ISCAE_SW_BUILD = "iscae-shell-cache-v31-grad-icon-20261225";
+const ISCAE_SW_BUILD = "iscae-shell-cache-v32-fresh-assets-20261226";
 const ISCAE_CACHE_PREFIX = "iscae-app-shell-";
 const ISCAE_CACHE_NAME = `${ISCAE_CACHE_PREFIX}${ISCAE_SW_BUILD}`;
 const ISCAE_CDN_CACHE = "iscae-cdn-libs-v1";
 const ISCAE_SHELL_URL = new URL("./index.html", self.registration.scope).href;
 /* إن تأخرت الشبكة أكثر من هذه المدة نعرض النسخة المخزّنة فوراً ونحدّثها في الخلفية */
 const NETWORK_TIMEOUT_MS = 1800;
+/* ملفات الواجهة (js/css) أكبر: نمهل الشبكة أكثر قبل الرجوع للنسخة المخزّنة حتى لا يبقى كود قديم على الشبكات البطيئة */
+const ASSET_TIMEOUT_MS = 4500;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -29,10 +31,13 @@ self.addEventListener("activate", (event) => {
         (name) => name.startsWith(ISCAE_CACHE_PREFIX) && name !== ISCAE_CACHE_NAME,
       );
       const currentCache = await caches.open(ISCAE_CACHE_NAME);
+      /* لا ننقل كود الواجهة القديم (html/js/css) إلى الكاش الجديد — هذا كان يُبقي الأيقونات والتصميم القديم ظاهراً بعد كل تحديث. نحتفظ بالخطوط فقط. */
+      const keepAcrossBuilds = (request) => /\.(?:woff2?|ttf|otf)$/i.test(new URL(request.url).pathname);
       await Promise.all(
         previousCaches.map(async (name) => {
           const previousCache = await caches.open(name);
           for (const request of await previousCache.keys()) {
+            if (!keepAcrossBuilds(request)) continue;
             if (await currentCache.match(request)) continue;
             const response = await previousCache.match(request);
             if (response) await currentCache.put(request, response);
@@ -118,7 +123,7 @@ self.addEventListener("fetch", (event) => {
       if (!cached) return network.catch(() => Response.error());
       return Promise.race([
         network.catch(() => cached),
-        new Promise((resolve) => setTimeout(() => resolve(cached), NETWORK_TIMEOUT_MS)),
+        new Promise((resolve) => setTimeout(() => resolve(cached), ASSET_TIMEOUT_MS)),
       ]);
     })(),
   );
