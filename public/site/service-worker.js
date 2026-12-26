@@ -31,8 +31,9 @@ self.addEventListener("activate", (event) => {
         (name) => name.startsWith(ISCAE_CACHE_PREFIX) && name !== ISCAE_CACHE_NAME,
       );
       const currentCache = await caches.open(ISCAE_CACHE_NAME);
-      /* لا ننقل كود الواجهة القديم (html/js/css) إلى الكاش الجديد — هذا كان يُبقي الأيقونات والتصميم القديم ظاهراً بعد كل تحديث. نحتفظ بالخطوط فقط. */
-      const keepAcrossBuilds = (request) => /\.(?:woff2?|ttf|otf)$/i.test(new URL(request.url).pathname);
+      /* لا ننقل كود الواجهة القديم (HTML/JS/CSS) إلى الكاش الجديد؛ نحتفظ بالخطوط فقط. */
+      const keepAcrossBuilds = (request) =>
+        /\.(?:woff2?|ttf|otf)$/i.test(new URL(request.url).pathname);
       await Promise.all(
         previousCaches.map(async (name) => {
           const previousCache = await caches.open(name);

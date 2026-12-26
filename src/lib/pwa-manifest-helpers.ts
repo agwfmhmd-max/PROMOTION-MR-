@@ -1,3 +1,4 @@
+// Developer: Mohamed Dah Agove
 /**
  * مساعدات بحتة (بلا اعتماديات) لملف تثبيت التطبيق (manifest) وأيقونات الدفعة.
  * فُصلت في ملف مستقل ليسهل اختبارها.
@@ -46,7 +47,12 @@ export function cloudinaryPwaIconUrl(
  * اسم التطبيق الكامل (يظهر في نافذة التثبيت على الحاسوب وعنوان النافذة): قصير ومقروء،
  * مثل «ISCAE — 18ème Promotion». الاسم الكامل للمؤسسة يبقى في الوصف.
  */
-export function buildPwaName(short: string, labelFr: string, labelAr: string, hasFrench: boolean): string {
+export function buildPwaName(
+  short: string,
+  labelFr: string,
+  labelAr: string,
+  hasFrench: boolean,
+): string {
   const base = (short || "Promotion").trim();
   const label = (hasFrench ? labelFr : labelAr).trim();
   const full = label ? `${base} — ${label}` : base;

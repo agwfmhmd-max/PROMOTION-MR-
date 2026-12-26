@@ -1,10 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { resolvePromoPwa } from "@/lib/promo-pwa";
-import {
-  buildPwaName,
-  isCloudinaryLogo,
-  STATIC_PWA_ICONS,
-} from "@/lib/pwa-manifest-helpers";
+import { buildPwaName, isCloudinaryLogo, STATIC_PWA_ICONS } from "@/lib/pwa-manifest-helpers";
 
 function noStoreHeaders(contentType: string): HeadersInit {
   return {
@@ -25,7 +21,7 @@ function safePagePath(requestUrl: URL, slug: string): { startUrl: string; scope:
   if (raw.startsWith("/promo/")) {
     const path = raw.split(/[?#]/)[0] ?? "";
     const routeValue = path.slice("/promo/".length).replace(/\/$/, "").toLowerCase();
-    const routeMatch = routeValue.match(/-(\d{1,3})$/);
+    const routeMatch = /-(\d{1,3})$/.exec(routeValue);
     const routeSlug = /^\d{1,3}$/.test(routeValue)
       ? `iscae-promo-${Number(routeValue)}`
       : routeMatch
@@ -61,8 +57,7 @@ export const Route = createFileRoute("/api/public/promo/manifest")({
           const icon = `/api/public/promo/pwa-icon?promotion=${promotionParam}`;
           /* شعار على Cloudinary: أيقونات PNG مربعة للدفعة نفسها لكل الأجهزة (هاتف وحاسوب) */
           const promoPng = isCloudinaryLogo(promotion.logo_url);
-          const pngIcon = (kind: "192" | "512" | "maskable") =>
-            `${icon}&fmt=png&size=${kind}`;
+          const pngIcon = (kind: "192" | "512" | "maskable") => `${icon}&fmt=png&size=${kind}`;
           const manifest = {
             id: startUrl,
             name,
@@ -78,12 +73,27 @@ export const Route = createFileRoute("/api/public/promo/manifest")({
               ? [
                   { src: pngIcon("192"), sizes: "192x192", type: "image/png", purpose: "any" },
                   { src: pngIcon("512"), sizes: "512x512", type: "image/png", purpose: "any" },
-                  { src: pngIcon("maskable"), sizes: "512x512", type: "image/png", purpose: "maskable" },
+                  {
+                    src: pngIcon("maskable"),
+                    sizes: "512x512",
+                    type: "image/png",
+                    purpose: "maskable",
+                  },
                 ]
               : [
                   /* أيقونات PNG ثابتة (192/512) شرط أساسي لقبول المتصفحات التثبيت */
-                  { src: STATIC_PWA_ICONS["192"].src, sizes: "192x192", type: "image/png", purpose: "any" },
-                  { src: STATIC_PWA_ICONS["512"].src, sizes: "512x512", type: "image/png", purpose: "any" },
+                  {
+                    src: STATIC_PWA_ICONS["192"].src,
+                    sizes: "192x192",
+                    type: "image/png",
+                    purpose: "any",
+                  },
+                  {
+                    src: STATIC_PWA_ICONS["512"].src,
+                    sizes: "512x512",
+                    type: "image/png",
+                    purpose: "any",
+                  },
                   {
                     src: STATIC_PWA_ICONS.maskable.src,
                     sizes: "512x512",

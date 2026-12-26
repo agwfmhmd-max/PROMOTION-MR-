@@ -11,6 +11,7 @@
     "test:graduation-photos": "node --test tests/graduation-photos.test.mjs",
     "test:cloudinary-media": "node --test tests/cloudinary-media.test.mjs",
     "test:student-search": "node --test tests/student-search.test.mjs",
+    "test:pwa-manifest": "node --test tests/pwa-manifest.test.mjs",
     "test:e2e": "playwright test",
     "lint": "eslint .",
     "format": "prettier --write .",

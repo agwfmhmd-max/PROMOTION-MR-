@@ -42,12 +42,13 @@ export const Route = createFileRoute("/api/public/promo/pwa-icon")({
           /* أيقونة PNG مربعة من شعار الدفعة (للهاتف والحاسوب). عند أي فشل نرجع للأيقونة الثابتة الصالحة. */
           if (new URL(request.url).searchParams.get("fmt") === "png") {
             const rawKind = new URL(request.url).searchParams.get("size");
-            const kind: PwaIconKind =
-              rawKind === "192" || rawKind === "maskable" ? rawKind : "512";
+            const kind: PwaIconKind = rawKind === "192" || rawKind === "maskable" ? rawKind : "512";
             const target = cloudinaryPwaIconUrl(promotion.logo_url, kind);
             if (target) {
               const upstream = await fetch(target, { cache: "no-store" }).catch(() => null);
-              const type = ((upstream?.headers.get("content-type") ?? "").split(";")[0] ?? "").toLowerCase();
+              const type = (upstream?.headers.get("content-type") ?? "")
+                .split(";")[0]
+                .toLowerCase();
               if (upstream?.ok && type === "image/png") {
                 const bytes = new Uint8Array(await upstream.arrayBuffer());
                 if (bytes.length > 0 && bytes.length < 1024 * 1024) {
@@ -64,7 +65,10 @@ export const Route = createFileRoute("/api/public/promo/pwa-icon")({
             }
             return new Response(null, {
               status: 302,
-              headers: { location: STATIC_PWA_ICONS[kind].src, "cache-control": "public, max-age=300" },
+              headers: {
+                location: STATIC_PWA_ICONS[kind].src,
+                "cache-control": "public, max-age=300",
+              },
             });
           }
           const storagePath = promoLogoStoragePath(promotion.logo_url);
